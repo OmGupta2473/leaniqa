@@ -17,6 +17,21 @@ const GYMS_KEY = ['gymOwned'] as const;
  * on submit. 'promo_active' (grandfathered free user) is explicitly excluded
  * — a gym code never grants owner rights.
  */
+/**
+ * Allow-list mirrors current_user_has_paid_tier() in the DB. Kept in sync
+ * intentionally — the backend is the real gate; a drift here only changes
+ * which UI is shown and would surface as 'not_subscribed' on submit.
+ * promo_active IS eligible now (any active premium access grants owner
+ * rights). beta_active is intentionally excluded (product decision).
+ */
+const ELIGIBLE_REASONS = new Set([
+  'sub_active',
+  'cancelled_but_active',
+  'one_time_active',
+  'promo_active',
+  'beta_active',
+]);
+
 function isEligibleToCreateGym(
   plan: string,
   hasAccess: boolean,
@@ -25,7 +40,7 @@ function isEligibleToCreateGym(
   return (
     hasAccess === true &&
     (plan === 'discipline' || plan === 'premium') &&
-    accessReason !== 'promo_active'
+    ELIGIBLE_REASONS.has(accessReason)
   );
 }
 

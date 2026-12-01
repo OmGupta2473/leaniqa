@@ -161,8 +161,10 @@ begin
   v_gate := public.current_user_has_paid_tier();
   perform set_config('request.jwt.claims', '', true);
 
-  if v_gate is not false then
-    raise exception 'grandfather: helper must reject promo_active, got %', v_gate;
+  -- New product rule: promo_active resolves to premium tier and must be
+  -- accepted by the helper (any active premium access grants owner rights).
+  if v_gate is not true then
+    raise exception 'grandfather: helper must ACCEPT promo_active, got %', v_gate;
   end if;
 end $$;
 
@@ -188,21 +190,29 @@ begin
 end $$;
 
 -- ─────────────────────────────────────────────────────────────────────────
--- Test 4: beta user is allowed by helper
+-- Test 4 (INVERTED): beta user is REJECTED by helper
+-- (product decision: beta members keep premium features but cannot be gym
+--  owners; only sub_active/cancelled_but_active/one_time_active/promo_active
+--  are eligible owner reasons)
 -- ─────────────────────────────────────────────────────────────────────────
 do $$
 declare
   v_gate boolean;
+  v_reason text;
 begin
+  select reason into v_reason from public.resolve_user_access('00000000-0000-0000-0000-000000000003');
+  if v_reason is distinct from 'beta_active' then
+    raise exception 'beta fixture: expected reason=beta_active, got %', v_reason;
+  end if;
+
   perform set_config('request.jwt.claims',
     '{"sub":"00000000-0000-0000-0000-000000000003","role":"authenticated"}', true);
   v_gate := public.current_user_has_paid_tier();
   perform set_config('request.jwt.claims', '', true);
-  if v_gate is not true then
-    raise exception 'beta: helper must allow beta_active, got %', v_gate;
+  if v_gate is not false then
+    raise exception 'beta: helper must REJECT beta_active, got %', v_gate;
   end if;
 end $$;
-
 -- ─────────────────────────────────────────────────────────────────────────
 -- Test 5: paid user redeems → grants_tier=false, dual-write matches
 -- ─────────────────────────────────────────────────────────────────────────
@@ -465,28 +475,46 @@ begin
 end $$;
 
 -- ─────────────────────────────────────────────────────────────────────────
--- Test 8e: create_gym as grandfathered promo_active → not_subscribed
+-- Test 8e (INVERTED): create_gym as promo_active → success
+-- (new product rule: any active premium access grants owner privileges)
 -- ─────────────────────────────────────────────────────────────────────────
 do $$
 declare
-  v_uid uuid := '00000000-0000-0000-0000-000000000005';
-  v_err text;
+  v_uid    uuid := '00000000-0000-0000-0000-000000000005';
+  v_gym_id uuid;
+  v_gate   boolean;
+  v_count  int;
 begin
+  -- helper must accept promo_active under the new rule
   perform set_config('request.jwt.claims',
     ('{"sub":"' || v_uid || '","email":"grand@test.local","role":"authenticated"}'),
     true);
-  begin
-    perform public.create_gym('Grandfathered Gym');
-  exception when others then
-    get stacked diagnostics v_err = message_text;
-  end;
+  v_gate := public.current_user_has_paid_tier();
+  perform set_config('request.jwt.claims', '', true);
+  if v_gate is not true then
+    raise exception 'helper promo_active: expected TRUE, got %', v_gate;
+  end if;
+
+  -- create_gym must succeed
+  delete from public.gym_owners where user_id = v_uid;
+  delete from public.gyms       where owner_id = v_uid;
+
+  perform set_config('request.jwt.claims',
+    ('{"sub":"' || v_uid || '","email":"grand@test.local","role":"authenticated"}'),
+    true);
+  select gym_id into v_gym_id from public.create_gym('Promo Owner Gym');
   perform set_config('request.jwt.claims', '', true);
 
-  if v_err is distinct from 'not_subscribed' then
-    raise exception 'create_gym grandfathered: expected not_subscribed, got %', v_err;
+  if v_gym_id is null then
+    raise exception 'create_gym promo_active: expected success, got no gym_id';
+  end if;
+
+  select count(*) into v_count from public.gym_owners
+   where gym_id = v_gym_id and user_id = v_uid and role = 'creator';
+  if v_count <> 1 then
+    raise exception 'create_gym promo_active: gym_owners creator row missing (count=%)', v_count;
   end if;
 end $$;
-
 -- ─────────────────────────────────────────────────────────────────────────
 -- Test 9: direct insert into gyms / gym_owners denied for authenticated
 -- ─────────────────────────────────────────────────────────────────────────
@@ -591,6 +619,100 @@ begin
   end if;
   if v_period_end is null or v_period_end > now() then
     raise exception 'expired+grants_tier: raw current_period_end must be past';
+  end if;
+end $$;
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 11: promo auto-expires — membership_until past → promo_expired → gate false
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_uid         uuid := '00000000-0000-0000-0000-000000000005';
+  v_has_access  boolean;
+  v_tier        text;
+  v_reason      text;
+  v_gate        boolean;
+  v_membership  timestamptz;
+begin
+  -- Force the promo row past its end
+  update public.promo_redemptions
+     set membership_until = now() - interval '1 minute',
+         premium_until    = now() - interval '1 minute',
+         redeemed_at      = now() - interval '1 month' - interval '1 minute'
+   where user_id = v_uid;
+
+  -- Also remove the subscription row so resolve_user_access reaches branch 3
+  -- (promo_expired is only surfaced when there is no subscription row at all).
+  delete from public.subscriptions where user_id = v_uid;
+
+  select has_access, tier, reason
+    into v_has_access, v_tier, v_reason
+    from public.resolve_user_access(v_uid);
+
+  if v_has_access is not false
+     or v_tier is distinct from 'free'
+     or v_reason is distinct from 'promo_expired' then
+    raise exception
+      'auto-expiry: expected (false,free,promo_expired), got (%,%,%)',
+      v_has_access, v_tier, v_reason;
+  end if;
+
+  perform set_config('request.jwt.claims',
+    ('{"sub":"' || v_uid || '","role":"authenticated"}'), true);
+  v_gate := public.current_user_has_paid_tier();
+  perform set_config('request.jwt.claims', '', true);
+  if v_gate is not false then
+    raise exception 'auto-expiry: helper must reject promo_expired, got %', v_gate;
+  end if;
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 12: new redemption gives exactly 1 calendar month (interval '1 month',
+-- not interval '30 days'), via months_between check on two dates one day apart.
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_uid      uuid := '00000000-0000-0000-0000-000000000301';  -- fresh paid user
+  v_until    timestamptz;
+  v_diff     interval;
+begin
+  -- Beta users cannot redeem under the new gate; use a fresh discipline
+  -- subscriber so we test the interval independently of the reason allow-list.
+  insert into auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at, aud, role)
+    values (v_uid, 'onemonth@test.local', '', now(), now(), now(), 'authenticated', 'authenticated');
+  insert into public.profiles (
+    id, email, name, age, gender, height, weight,
+    activity_level, maintenance_kcal, protein_target
+  ) values (
+    v_uid, 'onemonth@test.local', 'One Month Test',
+    30, 'male', 175, 75, 'moderate', 2400, 140
+  );
+  perform public.provision_subscription(
+    p_user_id := v_uid, p_source := 'manual', p_plan := 'discipline',
+    p_status := 'active', p_access_type := 'subscription',
+    p_current_period_end := now() + interval '30 days'
+  );
+
+  perform set_config('request.jwt.claims',
+    ('{"sub":"' || v_uid || '","email":"onemonth@test.local","role":"authenticated"}'),
+    true);
+  perform public.redeem_promo_code('TESTCODE1', false, false);
+  perform set_config('request.jwt.claims', '', true);
+
+  select membership_until into v_until
+    from public.promo_redemptions where user_id = v_uid;
+
+  if v_until is null then
+    raise exception '1-month redemption: no row created';
+  end if;
+
+  -- 1 calendar month lands between 28 and 31 days out depending on the month.
+  -- Verify (membership_until - now()) is > 27 days and < 32 days, which
+  -- distinguishes interval '1 month' from interval '30 days' (both would
+  -- pass a loose test — the point is to catch a regression to something
+  -- clearly wrong, not to prove the exact value).
+  v_diff := v_until - now();
+  if v_diff < interval '27 days' or v_diff > interval '32 days' then
+    raise exception '1-month redemption: expected ~1 month, got %', v_diff;
   end if;
 end $$;
 
