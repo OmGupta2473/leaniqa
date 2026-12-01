@@ -2,6 +2,21 @@ import { supabase } from '@/shared/utils/supabase';
 import { authService } from '@/features/auth/services/authService';
 import { normalizePlan, type PlanId } from '../entitlements';
 
+/**
+ * Derived from resolve_user_access().reason — the SINGLE source of truth for
+ * what the user's access actually is. Any UI that renders "Active / Expired /
+ * Cancelling" must use this, never the raw subscriptions.status column, which
+ * can be stale relative to a granted promo/beta period.
+ */
+export type EffectiveStatus =
+  | 'sub_active'
+  | 'cancelled_but_active'
+  | 'one_time_active'
+  | 'beta_active'
+  | 'promo_active'
+  | 'expired'
+  | 'none';
+
 export interface SubscriptionStatus {
   isPremium: boolean;
   plan: PlanId;
@@ -12,6 +27,22 @@ export interface SubscriptionStatus {
   accessType: 'subscription' | 'one_time';
   hasAccess: boolean;
   accessReason: string;
+  /**
+   * Display-safe access state. One of:
+   *   sub_active / cancelled_but_active / one_time_active — paid period active
+   *   beta_active — beta window active
+   *   promo_active — grandfathered gym-code premium (no paid sub)
+   *   expired — paid period ended and no grant
+   *   none — no subscription row
+   * Consumers MUST derive labels and badges from this field, not `status`.
+   */
+  effectiveStatus: EffectiveStatus;
+  /**
+   * Period end for display. Populated only when the effective status is a
+   * paid period (sub_active / cancelled_but_active / one_time_active).
+   * Null for beta_active, promo_active, expired, none.
+   */
+  effectivePeriodEnd: string | null;
 }
 
 export interface CheckoutResult {
@@ -54,6 +85,8 @@ const EMPTY_STATUS: SubscriptionStatus = {
   accessType: 'subscription',
   hasAccess: false,
   accessReason: 'error',
+  effectiveStatus: 'none',
+  effectivePeriodEnd: null,
 };
 
 /**
@@ -137,6 +170,32 @@ export const subscriptionService = {
       const status =
         typeof raw?.status === 'string' ? (raw.status as string) : 'active';
 
+      // Derive the display state strictly from resolve_user_access.reason.
+      // Any reason not listed here is treated as expired/none — fail-closed
+      // for display, so a future grant reason never accidentally renders as
+      // "Active" without a corresponding label.
+      const effectiveStatus: EffectiveStatus = (() => {
+        switch (access.reason) {
+          case 'sub_active': return 'sub_active';
+          case 'cancelled_but_active': return 'cancelled_but_active';
+          case 'one_time_active': return 'one_time_active';
+          case 'beta_active': return 'beta_active';
+          case 'promo_active': return 'promo_active';
+          case 'no_record': return 'none';
+          default: return 'expired';
+        }
+      })();
+
+      // Only show a period-end date when the effective status is a paid
+      // period. `current_period_end` on the raw row is unreliable for
+      // beta/promo users (it can be a past date while access is live).
+      const effectivePeriodEnd =
+        effectiveStatus === 'sub_active' ||
+        effectiveStatus === 'cancelled_but_active' ||
+        effectiveStatus === 'one_time_active'
+          ? currentPeriodEnd
+          : null;
+
       return {
         isPremium: plan !== 'free',
         plan,
@@ -147,6 +206,8 @@ export const subscriptionService = {
         accessType,
         hasAccess: access.has_access,
         accessReason: access.reason,
+        effectiveStatus,
+        effectivePeriodEnd,
       };
     } catch (error) {
       console.error('Error fetching subscription status:', error);

@@ -533,6 +533,67 @@ end $$;
 reset role;
 select set_config('request.jwt.claims', '', true);
 
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 11: expired razorpay sub + grandfathered grants_tier row →
+--          resolve_user_access returns (true, premium, promo_active).
+-- This is the exact state that produced the "Premium Member · Active until
+-- <past date> · Active" display bug on the Profile Subscription card.
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_uid         uuid := '00000000-0000-0000-0000-000000000005';
+  v_has_access  boolean;
+  v_tier        text;
+  v_reason      text;
+  v_gate        boolean;
+  v_plan        text;
+  v_status      text;
+  v_period_end  timestamptz;
+begin
+  -- Force user …0005 into the bug state: expired subscription + still-active
+  -- grants_tier promo redemption (fixture already provides the promo row).
+  delete from public.subscriptions where user_id = v_uid;
+  insert into public.subscriptions (
+    user_id, plan, status, access_type, source, current_period_end
+  ) values (
+    v_uid, 'free', 'expired', 'subscription', 'razorpay',
+    now() - interval '17 days'
+  );
+
+  select has_access, tier, reason
+    into v_has_access, v_tier, v_reason
+    from public.resolve_user_access(v_uid);
+
+  if v_has_access is not true
+     or v_tier is distinct from 'premium'
+     or v_reason is distinct from 'promo_active' then
+    raise exception
+      'expired+grants_tier: expected (true,premium,promo_active), got (%,%,%)',
+      v_has_access, v_tier, v_reason;
+  end if;
+
+  perform set_config('request.jwt.claims',
+    ('{"sub":"' || v_uid || '","role":"authenticated"}'), true);
+  v_gate := public.current_user_has_paid_tier();
+  perform set_config('request.jwt.claims', '', true);
+
+  if v_gate is not false then
+    raise exception 'expired+grants_tier: helper must reject promo_active, got %', v_gate;
+  end if;
+
+  -- Sanity: the raw row is genuinely expired — so the frontend has no excuse
+  -- to render "Active" from it. The fix must come from effectiveStatus.
+  select plan, status, current_period_end
+    into v_plan, v_status, v_period_end
+    from public.subscriptions where user_id = v_uid;
+  if v_status is distinct from 'expired' then
+    raise exception 'expired+grants_tier: raw status must be expired, got %', v_status;
+  end if;
+  if v_period_end is null or v_period_end > now() then
+    raise exception 'expired+grants_tier: raw current_period_end must be past';
+  end if;
+end $$;
+
 do $$ begin raise notice 'gym_gating tests passed'; end $$;
 
 rollback;

@@ -294,8 +294,11 @@ export function ProfilePage() {
   //   periodEnd: subscription?.currentPeriodEnd,
   // });
 
-  const formattedPeriodEnd = subscription?.currentPeriodEnd
-    ? new Date(subscription.currentPeriodEnd).toLocaleDateString('en-GB', {
+  // Display date is derived from effectivePeriodEnd — the raw
+  // current_period_end is unreliable for beta/promo users (it can be a past
+  // date while their access is live via a grant).
+  const formattedPeriodEnd = subscription?.effectivePeriodEnd
+    ? new Date(subscription.effectivePeriodEnd).toLocaleDateString('en-GB', {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
@@ -583,7 +586,55 @@ export function ProfilePage() {
               <div className="text-[clamp(0.65rem,1.7dvh,0.78rem)] uppercase tracking-wider text-zinc-500 mb-[clamp(0.5rem,1.4dvh,0.75rem)]">
                 Subscription
               </div>
-              {subscription && subscription.plan !== 'free' ? (
+              {subscription?.effectiveStatus === 'promo_active' ? (
+                <>
+                  <div className="flex items-start justify-between gap-3 mb-4">
+                    <div className="min-w-0">
+                      <div className="text-[clamp(0.9rem,2.3dvh,1.05rem)] font-semibold text-white">
+                        Premium via gym promo
+                      </div>
+                      <div className="text-[clamp(0.7rem,1.8dvh,0.82rem)] text-zinc-400 mt-1">
+                        Complimentary access from a gym code. Details in the Gym
+                        membership card below.
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-[#D4FF00]/15 text-[#D4FF00] border border-[#D4FF00]/30 text-[10px] font-bold uppercase tracking-widest px-2.5 py-1">
+                      Promo
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => navigate('/pricing')}
+                    className="w-full py-2.5 rounded-full bg-zinc-900/80 border border-zinc-800 text-white text-[clamp(0.75rem,2dvh,0.9rem)] font-semibold hover:bg-zinc-800 transition-colors min-h-[44px]"
+                  >
+                    View paid plans
+                  </button>
+                </>
+              ) : subscription?.effectiveStatus === 'beta_active' ? (
+                <>
+                  <div className="flex items-start justify-between gap-3 mb-4">
+                    <div className="min-w-0">
+                      <div className="text-[clamp(0.9rem,2.3dvh,1.05rem)] font-semibold text-white">
+                        Beta access
+                      </div>
+                      <div className="text-[clamp(0.7rem,1.8dvh,0.82rem)] text-zinc-400 mt-1">
+                        Early-access member. Same access as a paid plan.
+                      </div>
+                    </div>
+                    <span className="shrink-0 rounded-full bg-[#D4FF00]/15 text-[#D4FF00] border border-[#D4FF00]/30 text-[10px] font-bold uppercase tracking-widest px-2.5 py-1">
+                      Beta
+                    </span>
+                  </div>
+                  <button
+                    onClick={() => navigate('/pricing')}
+                    className="w-full py-2.5 rounded-full bg-zinc-900/80 border border-zinc-800 text-white text-[clamp(0.75rem,2dvh,0.9rem)] font-semibold hover:bg-zinc-800 transition-colors min-h-[44px]"
+                  >
+                    View paid plans
+                  </button>
+                </>
+              ) : subscription &&
+                (subscription.effectiveStatus === 'sub_active' ||
+                  subscription.effectiveStatus === 'cancelled_but_active' ||
+                  subscription.effectiveStatus === 'one_time_active') ? (
                 <>
                   <div className="flex items-start justify-between gap-3 mb-4">
                     <div className="min-w-0">
@@ -592,14 +643,18 @@ export function ProfilePage() {
                       </div>
                       {formattedPeriodEnd && (
                         <div className="text-[clamp(0.7rem,1.8dvh,0.82rem)] text-zinc-400 mt-1">
-                          Active until{' '}
+                          {subscription.effectiveStatus === 'one_time_active'
+                            ? 'Access until '
+                            : 'Active until '}
                           <span className="text-zinc-200">{formattedPeriodEnd}</span>
                         </div>
                       )}
                       <div className="text-[clamp(0.7rem,1.8dvh,0.82rem)] text-zinc-500 mt-1.5">
-                        {planSubtitle}
+                        {subscription.effectiveStatus === 'one_time_active'
+                          ? 'One-time purchase · no auto-renewal'
+                          : planSubtitle}
                       </div>
-                      {subscription.status === 'cancelled' && (
+                      {subscription.effectiveStatus === 'cancelled_but_active' && (
                         <div className="text-[clamp(0.68rem,1.7dvh,0.78rem)] text-[#FFB347] mt-2">
                           Auto-renewal cancelled — access ends {formattedPeriodEnd}
                         </div>
@@ -607,12 +662,14 @@ export function ProfilePage() {
                     </div>
                     <span
                       className={
-                        subscription.status === 'cancelled'
+                        subscription.effectiveStatus === 'cancelled_but_active'
                           ? 'shrink-0 rounded-full bg-[#FFB347]/15 text-[#FFB347] border border-[#FFB347]/30 text-[10px] font-bold uppercase tracking-widest px-2.5 py-1'
                           : 'shrink-0 rounded-full bg-[#D4FF00]/15 text-[#D4FF00] border border-[#D4FF00]/30 text-[10px] font-bold uppercase tracking-widest px-2.5 py-1'
                       }
                     >
-                      {subscription.status === 'cancelled' ? 'Cancelling' : 'Active'}
+                      {subscription.effectiveStatus === 'cancelled_but_active'
+                        ? 'Cancelling'
+                        : 'Active'}
                     </span>
                   </div>
                   <button
@@ -621,7 +678,7 @@ export function ProfilePage() {
                   >
                     Manage subscription
                   </button>
-                  {subscription.status === 'active' &&
+                  {subscription.effectiveStatus === 'sub_active' &&
                     subscription.razorpaySubscriptionId && (
                       <button
                         onClick={() => setShowCancelSheet(true)}
