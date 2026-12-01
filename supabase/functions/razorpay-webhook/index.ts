@@ -120,18 +120,6 @@ function unixToIso(seconds: number | null | undefined): string | null {
   return new Date(seconds * 1000).toISOString();
 }
 
-/**
- * Determine whether a legacy beta_pro user should fall back to beta_pro or
- * free when their paid subscription ends. If their beta_expires_at is still
- * in the future, they keep beta access; otherwise free.
- */
-function planForSubscriptionEnd(betaExpiresAt: string | null): string {
-  if (betaExpiresAt && new Date(betaExpiresAt) > new Date()) {
-    return "beta_pro";
-  }
-  return "free";
-}
-
 serve(async (req) => {
   if (req.method !== "POST") {
     return json({ error: "method_not_allowed" }, 405);
@@ -267,15 +255,16 @@ serve(async (req) => {
         reason: verification.reason,
       });
     }
-
-    // Extend from the later of now() and any existing one-time period_end.
-    // The 1-day grace is baked into the stored value (UI shows 30 days).
-    const { data: existingRow } = await admin
-      .from("subscriptions")
-      .select("current_period_end, access_type")
-      .eq("user_id", paymentUserId)
-      .maybeSingle();
-
+  // Fetch current row for billing_cycle / beta_expires_at / current_period_end
+  // preservation across cancel and terminal events. Razorpay does not always
+  // include current_end on halted/expired payloads; the branches below fall
+  // back to the stored value so the A5 invariant
+  // (20261016150000_keep_period_end_on_expiry) holds on every event.
+  const { data: existingRow } = await admin
+    .from("subscriptions")
+    .select("plan, status, beta_expires_at, billing_cycle, current_period_end")
+    .eq("user_id", userId)
+    .maybeSingle();
     let baseMs = Date.now();
     if (
       existingRow?.access_type === "one_time" &&
@@ -349,10 +338,13 @@ serve(async (req) => {
     return json({ ok: true, ignored: true, reason: "no_user_id" });
   }
 
-  // Fetch the current subscription row for beta fallback decision.
+  // Fetch current row for beta fallback and to preserve billing_cycle /
+  // beta_expires_at / current_period_end across cancel and terminal events.
+  // (Razorpay does not always include current_end on halted/expired payloads;
+  // we fall back to the stored value so the A5 invariant holds.)
   const { data: existingRow } = await admin
     .from("subscriptions")
-    .select("plan, status, beta_expires_at")
+    .select("plan, status, beta_expires_at, billing_cycle, current_period_end")
     .eq("user_id", userId)
     .maybeSingle();
 
@@ -379,21 +371,46 @@ serve(async (req) => {
           break;
         }
 
-        const periodEnd = unixToIso(subscription.current_end);
+        // Razorpay docs say subscription.activated / subscription.charged
+        // always carry current_end, but we don't rely on it: if it's missing,
+        // compute a conservative fallback from billing_cycle so the write
+        // does not trip provision_subscription's "active requires period_end"
+        // invariant. The very next subscription.charged (at the next billing
+        // cycle) replaces the fallback with the authoritative current_end.
+        const periodEndFromPayload = unixToIso(subscription.current_end);
+        const fallbackMs =
+          requestedCycle === "annual"
+            ? 365 * 24 * 60 * 60 * 1000
+            : 30 * 24 * 60 * 60 * 1000;
+        const periodEnd =
+          periodEndFromPayload ??
+          new Date(Date.now() + fallbackMs).toISOString();
 
-        const { error } = await admin
-          .from("subscriptions")
-          .update({
-            plan: requestedPlan,
-            status: "active",
-            access_type: "subscription",
-            razorpay_subscription_id: subscription.id,
-            razorpay_plan_id: subscription.plan_id,
-            billing_cycle: requestedCycle,
-            current_period_end: periodEnd,
-            beta_expires_at: null, // paid plan supersedes beta
-          })
-          .eq("user_id", userId);
+        if (!periodEndFromPayload) {
+          console.warn(
+            "subscription activation missing current_end; using fallback",
+            {
+              eventId,
+              userId,
+              subscriptionId: subscription.id,
+              billingCycle: requestedCycle,
+              fallbackPeriodEnd: periodEnd,
+            },
+          );
+        }
+
+        const { error } = await admin.rpc("provision_subscription", {
+          p_user_id: userId,
+          p_source: "razorpay",
+          p_plan: requestedPlan,
+          p_status: "active",
+          p_access_type: "subscription",
+          p_current_period_end: periodEnd,
+          p_razorpay_subscription_id: subscription.id,
+          p_razorpay_plan_id: subscription.plan_id,
+          p_billing_cycle: requestedCycle,
+          p_beta_expires_at: null,
+        });
 
         if (error) {
           console.error("Failed to activate subscription", {
@@ -418,15 +435,37 @@ serve(async (req) => {
       case "subscription.cancelled": {
         // Cancellation means "do not renew". Access continues until
         // current_period_end. Mark status so UI can show "cancels on X".
-        const periodEnd = unixToIso(subscription.current_end);
+        // Preserve the existing period_end if the cancel payload omits it,
+        // so "cancelled_but_active" continues to resolve correctly.
+        // Preserve the existing period_end if the cancel payload omits it.
+        // Terminal event. Per A5 (20261016150000_keep_period_end_on_expiry):
+        //   * status becomes 'expired' (never 'active' — no beta conversion),
+        //   * current_period_end is retained (falls back to stored value if
+        //     the event payload omits current_end),
+        //   * Razorpay linkage is cleared,
+        //   * beta_expires_at is preserved as-is.
+        // A legacy beta user with a future beta_expires_at still resolves to
+        // beta_active via resolve_user_access (which checks beta BEFORE
+        // status='expired', and only requires plan='free'). No source='beta'
+        // is written: source tracks provisioning lineage, not effective access,
+        // and resolve_purchase_guard only blocks source='razorpay'.
+        const periodEnd =
+          unixToIso(subscription.current_end) ??
+          existingRow?.current_period_end ??
+          null;
 
-        const { error } = await admin
-          .from("subscriptions")
-          .update({
-            status: "cancelled",
-            current_period_end: periodEnd,
-          })
-          .eq("user_id", userId);
+        const { error } = await admin.rpc("provision_subscription", {
+          p_user_id: userId,
+          p_source: "razorpay",
+          p_plan: "free",
+          p_status: "expired",
+          p_access_type: "subscription",
+          p_current_period_end: periodEnd,
+          p_razorpay_subscription_id: null,
+          p_razorpay_plan_id: null,
+          p_billing_cycle: null,
+          p_beta_expires_at: existingRow?.beta_expires_at ?? null,
+        });
 
         if (error) {
           console.error("Failed to mark subscription cancelled", {
@@ -449,21 +488,31 @@ serve(async (req) => {
       case "subscription.halted":
       case "subscription.expired":
       case "subscription.completed": {
-        // Payment failed permanently, or the subscription ran its course.
-        // Downgrade to free, or beta_pro if their beta window is still open.
-        const fallbackPlan = planForSubscriptionEnd(betaExpiresAt);
+        // Terminal event. Per A5 (20261016150000_keep_period_end_on_expiry):
+        //   * status becomes 'expired' (never 'active' — no beta conversion),
+        //   * current_period_end is retained (falls back to stored value if
+        //     the event payload omits current_end),
+        //   * Razorpay linkage is cleared,
+        //   * beta_expires_at is preserved as-is (a legacy beta user with a
+        //     future window will still resolve to beta_active via
+        //     resolve_user_access, without us writing status='active').
+        const periodEnd =
+          unixToIso(subscription.current_end) ??
+          existingRow?.current_period_end ??
+          null;
 
-        const { error } = await admin
-          .from("subscriptions")
-          .update({
-            plan: fallbackPlan,
-            status: fallbackPlan === "free" ? "expired" : "active",
-            current_period_end: null,
-            razorpay_subscription_id: null,
-            razorpay_plan_id: null,
-            billing_cycle: null,
-          })
-          .eq("user_id", userId);
+        const { error } = await admin.rpc("provision_subscription", {
+          p_user_id: userId,
+          p_source: "razorpay",
+          p_plan: "free",
+          p_status: "expired",
+          p_access_type: "subscription",
+          p_current_period_end: periodEnd,
+          p_razorpay_subscription_id: null,
+          p_razorpay_plan_id: null,
+          p_billing_cycle: null,
+          p_beta_expires_at: existingRow?.beta_expires_at ?? null,
+        });
 
         if (error) {
           console.error("Failed to downgrade subscription", {

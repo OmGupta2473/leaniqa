@@ -76,6 +76,10 @@ export type GymOwnerErrorCode =
   | 'invalid_max_redemptions_v1'
   | 'custom_code_not_allowed_v1'
   | 'code_generation_failed'
+  | 'not_subscribed'
+  | 'already_owner'
+  | 'invalid_gym_name'
+  | 'email_required'
   | 'network'
   | 'unknown';
 
@@ -110,6 +114,20 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
       role: r.role === 'creator' ? ('creator' as const) : ('co_owner' as const),
     }))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  },
+
+  /**
+   * Self-serve gym creation. Gated server-side on
+   * current_user_has_paid_tier() — grandfathered promo_active users and free
+   * users receive 'not_subscribed'. On success the caller should invalidate
+   * the owned-gyms query and navigate to /gym.
+   */
+  async createGym(name: string): Promise<GymOwnerResult<{ id: string; name: string }>> {
+    const { data, error } = await supabase.rpc('create_gym', { p_name: name });
+    if (error) return mapRpcError(error);
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) return { ok: false, errorCode: 'unknown', error: 'Empty response.' };
+    return { ok: true, data: { id: row.gym_id, name: row.gym_name } };
   },
 
   /** Codes for one owned gym. Owner RLS on promo_codes enforces the gate. */
@@ -344,7 +362,6 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
 };
 
 // ─── Error mapping ─────────────────────────────────────────────────────────
-
 function mapRpcError(error: { message?: string; code?: string }): GymOwnerResult<never> {
   const msg = (error.message ?? '').toLowerCase();
   const known: GymOwnerErrorCode[] = [
@@ -357,6 +374,10 @@ function mapRpcError(error: { message?: string; code?: string }): GymOwnerResult
     'invalid_max_redemptions_v1',
     'custom_code_not_allowed_v1',
     'code_generation_failed',
+    'not_subscribed',
+    'already_owner',
+    'invalid_gym_name',
+    'email_required',
   ];
   for (const code of known) {
     if (msg.includes(code)) return { ok: false, errorCode: code, error: friendly(code) };
@@ -374,6 +395,10 @@ function friendly(code: GymOwnerErrorCode): string {
     case 'invalid_max_redemptions_v1': return 'Redemption limit is fixed to 5 in this version.';
     case 'custom_code_not_allowed_v1': return 'Custom codes are not available in this version.';
     case 'code_generation_failed': return 'Could not generate a unique code. Try again.';
+    case 'not_subscribed': return 'Subscribe to create a gym.';
+    case 'already_owner': return 'You already own a gym.';
+    case 'invalid_gym_name': return 'Gym name must be between 1 and 120 characters.';
+    case 'email_required': return 'Link an email to your account to create a gym.';
     case 'network': return 'Check your connection and try again.';
         case 'member_not_shareable': return 'This member has not consented to share data, or their access has ended.';
     case 'member_not_found': return 'This member is not part of your gym.';

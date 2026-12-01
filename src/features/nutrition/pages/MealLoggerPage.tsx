@@ -341,10 +341,14 @@ export function MealLoggerPage() {
     weight_basis_review_needed?: boolean;
     plausibility_review_needed?: boolean;
     arithmetic_review_needed?: boolean;
+    needs_confirmation?: boolean;
     items?: Array<{
       food_name: string;
       weight_basis: 'raw' | 'cooked' | 'finished' | 'unknown';
       quantity_source: 'user_provided' | 'portion_reference' | 'default_assumption' | 'ai_estimated';
+      user_stated_state?: 'none' | 'raw' | 'cooked';
+      assumed_state?: 'raw' | 'cooked' | 'finished' | 'unknown' | null;
+      basis_assumption?: string | null;
     }>;
   };
 
@@ -372,6 +376,10 @@ export function MealLoggerPage() {
       weight_basis: 'raw' | 'cooked' | 'finished' | 'unknown';
       quantity_source: 'user_provided' | 'portion_reference' | 'default_assumption' | 'ai_estimated';
       oil_review_needed: boolean;
+      requires_confirmation?: boolean;
+      user_stated_state?: 'none' | 'raw' | 'cooked';
+      assumed_state?: 'raw' | 'cooked' | 'finished' | 'unknown' | null;
+      basis_assumption?: string | null;
     }>;
     assumptions?: string[];
     unresolved_items: Array<{
@@ -1111,6 +1119,35 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
         const isHighConfidence = source === 'kb' || source === 'memory_cache' || source === 'db_cache';
 
         if (isHighConfidence) {
+          // 2026-11-22b — Hard guard: never auto-log when the resolver
+          // signals needs_confirmation or ambiguity. This path is reachable
+          // only via v1 fallthrough, but conflicts resolved by v2 may still
+          // reach it. Force the pending card so the user explicitly confirms.
+          if ((data as any).needs_confirmation === true || (data as any).was_ambiguous === true) {
+            setPendingMeal({
+              text,
+              data,
+              source: 'kb',
+              meal_source: (source ?? 'kb') as MealSource,
+              creditsConsumed: false,
+              assumptions: Array.isArray(data.assumptions) ? data.assumptions : undefined,
+              needs_confirmation: true,
+              was_ambiguous: true,
+              items: Array.isArray(data.items)
+                ? (data.items as Array<any>).map((i) => ({
+                    food_name: i.food_name ?? i.canonical_name ?? i.input_term ?? '',
+                    weight_basis: i.weight_basis,
+                    quantity_source: i.quantity_source,
+                    user_stated_state: i.user_stated_state,
+                    assumed_state: i.assumed_state,
+                    basis_assumption: i.basis_assumption,
+                  }))
+                : undefined,
+            });
+            refetchCredits();
+            return;
+          }
+
           // Verified values from KB or cache — auto-log without a tap.
           analytics.trackEvent('Meal Logged', { auto: true, source, calories: data.calories });
           toast({
@@ -1251,6 +1288,7 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
         meal_source: 'kb',
         creditsConsumed: false,
         lowConfidence: data.meal_confidence < 0.8,
+        needs_confirmation: data.needs_confirmation === true,
         was_ambiguous: data.was_ambiguous === true,
         assumptions: Array.isArray(data.assumptions) ? data.assumptions : undefined,
         oil_review_needed: data.oil_review_needed === true ||
@@ -1262,6 +1300,9 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
           food_name: item.canonical_name || item.input_term,
           weight_basis: item.weight_basis,
           quantity_source: item.quantity_source,
+          user_stated_state: item.user_stated_state,
+          assumed_state: item.assumed_state,
+          basis_assumption: item.basis_assumption,
         })),
       });
     },
@@ -1857,21 +1898,32 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
                             <div className="mb-3 flex flex-wrap gap-1.5">
                               {pendingMeal.items.map((item, i) => {
                                 if (item.quantity_source !== 'user_provided') return null;
-                                const basisLabel =
-                                  item.weight_basis === 'raw' ? 'Raw'
-                                    : item.weight_basis === 'cooked' ? 'Cooked'
-                                      : item.weight_basis === 'finished' ? 'As served'
-                                        : null;
+                                // 2026-11-22b — pill reflects WHAT THE USER SAID,
+                                // falling back to what the resolver assumed.
+                                // - explicit raw → 'Raw'
+                                // - explicit cooked → 'Cooked'
+                                // - no user state, assumed set → 'Assumed'
+                                // - no basis message → no pill
+                                const basisPill: string | null =
+                                  item.basis_assumption == null
+                                    ? null
+                                    : item.user_stated_state === 'raw'
+                                      ? 'Raw'
+                                      : item.user_stated_state === 'cooked'
+                                        ? 'Cooked'
+                                        : (item.assumed_state === 'raw' || item.assumed_state === 'cooked')
+                                          ? 'Assumed'
+                                          : null;
                                 return (
                                   <div
                                     key={i}
                                     className="text-[10px] text-zinc-500 bg-[rgba(255,255,255,0.04)] px-2 py-0.5 rounded-full flex items-center gap-1.5"
                                   >
                                     <span className="text-zinc-400 font-medium">{item.food_name}</span>
-                                    {basisLabel && (
+                                    {basisPill && (
                                       <>
                                         <span className="text-zinc-600">·</span>
-                                        <span>{basisLabel}</span>
+                                        <span>{basisPill}</span>
                                       </>
                                     )}
                                   </div>
@@ -1903,7 +1955,7 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
                             return (
                               <div className="mb-3 rounded-xl border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.03)] px-3 py-2.5">
                                 <div className="text-[10px] font-bold uppercase tracking-widest text-zinc-500 mb-1.5">
-                                  Assumed
+                                  Notes
                                 </div>
                                 <ul className="flex flex-col gap-1">
                                   {allAssumptions.map((a, i) => (

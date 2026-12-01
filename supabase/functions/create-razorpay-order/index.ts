@@ -88,27 +88,32 @@ serve(async (req) => {
 
     const amountPaise = PLAN_PRICES_PAISE[plan];
 
-    const { data: existingSub } = await supabase
-      .from("subscriptions")
-      .select(
-        "plan, status, current_period_end, access_type, razorpay_subscription_id",
-      )
-      .eq("user_id", user.id)
-      .maybeSingle();
+    // Guard via the canonical purchase-guard RPC. resolve_purchase_guard
+    // composes resolve_user_access (single source of truth for effective
+    // access) with subscriptions.source, so:
+    //   * genuine paid-active Razorpay subs block (sub_active /
+    //     cancelled_but_active with source='razorpay' and future period_end),
+    //   * manual/comped, beta, promo, one-time, expired,
+    //     cancelled-and-ended, halted, pending, and no-record are allowed,
+    //   * a stale active flag with a past (or NULL) current_period_end — the
+    //     bug this fixes — is treated as expired and allowed.
+    // No status/period logic lives here on purpose.
+    const { data: guardRows, error: guardError } = await admin.rpc(
+      "resolve_purchase_guard",
+      { p_user_id: user.id },
+    );
 
-    // Block only when a Razorpay subscription is actively managing this user.
-    // One-time access (access_type = 'one_time') is extended, not blocked.
-    // A cancelled-but-unexpired subscription still has paid access, so block.
-    const isBlockingSubscription =
-      existingSub?.razorpay_subscription_id != null &&
-      existingSub.access_type !== "one_time" &&
-      existingSub.plan !== "free" &&
-      (existingSub.status === "active" ||
-        (existingSub.status === "cancelled" &&
-          existingSub.current_period_end != null &&
-          new Date(existingSub.current_period_end as string) > new Date()));
+    if (guardError) {
+      console.error("resolve_purchase_guard failed", {
+        userId: user.id,
+        code: guardError.code,
+        message: guardError.message,
+      });
+      return json({ error: "server_misconfiguration" }, 500);
+    }
 
-    if (isBlockingSubscription) {
+    const guard = Array.isArray(guardRows) ? guardRows[0] : guardRows;
+    if (guard?.blocked === true) {
       return json(
         {
           error:

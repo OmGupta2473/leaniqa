@@ -7,9 +7,9 @@ import { profileService } from '../services/profileService';
 import { useToast } from '@/shared/components/Toast';
 import { useAuthSession } from '@/router/useAuthSession';
 import { useState, useMemo, useEffect } from 'react';
-import { ChevronLeft, ChevronRight, LogOut, AlertTriangle, TrendingDown, TrendingUp, Target, Lock, Building2 } from 'lucide-react';
-import { useIsGymOwner } from '@/features/gym/hooks/useIsGymOwner';
+import { ChevronLeft, LogOut, AlertTriangle, TrendingDown, TrendingUp, Target, Lock } from 'lucide-react';
 import '@/features/gym/styles/gymOwner.css';
+import { CreateGymCard } from '@/features/gym/components/CreateGymCard';
 import { useCalculatedProfile } from '@/shared/hooks/useCalculatedProfile';
 import { computeProjection } from '@/shared/utils/projectionEngine';
 import { computeMaintenancePlan } from '@/shared/utils/paceEngine';
@@ -62,7 +62,7 @@ export function ProfilePage() {
   const [showDeleteSheet, setShowDeleteSheet] = useState(false);
   const { session } = useAuthSession();
   const isGuest = session?.user?.is_anonymous === true;
-  const isGymOwner = useIsGymOwner();
+
   const { toast } = useToast();
   const [linking, setLinking] = useState(false);
 
@@ -654,38 +654,22 @@ export function ProfilePage() {
             Hidden for gym owners: owners issue codes, they don't redeem them.
             `isGymOwner === false` avoids a flash of member-only UI during the
             ownership check (undefined) and at owners (true). */}
+            {/* Create / manage your own gym. Renders skeleton while loading,
+            error with retry on network failure, "Manage your gym" if you
+            already own one, "Create your gym" if you are eligible, or
+            "Upgrade to create a gym" otherwise. Never falls through to a
+            "free" prompt on transient failure. */}
+            <div className="md:col-span-2">
+              <CreateGymCard />
+            </div>
 
             {/* Always rendered: a gym owner must be able to redeem another gym's
-            code (anti-self-dealing is enforced server-side). */}
+            code (anti-self-dealing is enforced server-side). The card only
+            shows the member-facing state when the caller has an active promo
+            redemption row of their own. */}
             <div className="md:col-span-2">
               <PromoRedemptionSection />
             </div>
-
-            {/* ── INSERT THIS BLOCK HERE ── */}
-            {isGymOwner === true && (
-              <div className="md:col-span-2">
-                <button
-                  type="button"
-                  onClick={() => navigate('/gym')}
-                  className="gym-owner-nav"
-                  aria-label="Open gym dashboard"
-                >
-                  <div className="gym-owner-nav-body">
-                    <div className="gym-owner-nav-icon">
-                      <Building2 size={18} strokeWidth={2} aria-hidden="true" />
-                    </div>
-                    <div className="gym-owner-nav-text">
-                      <span className="gym-owner-nav-title">Gym dashboard</span>
-                      <span className="gym-owner-nav-sub">Manage codes and members</span>
-                    </div>
-                  </div>
-                  <span className="gym-owner-nav-end" aria-hidden="true">
-                    <ChevronRight size={16} />
-                  </span>
-                </button>
-              </div>
-            )}
-            {/* ── END INSERT ── */}
 
             {/* Card 5 — Danger zone (Sign Out + dev crash preserved) */}
             <section className="flex flex-col gap-3 pt-[clamp(0.3rem,0.8dvh,0.5rem)] md:col-span-2"></section>

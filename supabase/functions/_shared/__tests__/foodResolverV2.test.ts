@@ -1763,13 +1763,65 @@ describe('foodResolverV2 — raw-vs-cooked basis (2026-11-22)', () => {
       );
     });
   });
+    describe('needs_confirmation contract (2026-11-22b)', () => {
+    it('T-CONFIRM-01: conflict case sets needs_confirmation true', async () => {
+      const r = await resolve(
+        { userId: TEST_USER, rawText: 'Raw soya chunks curry', mealType: 'lunch' },
+        setupBasisDb(), TEST_CONFIG,
+      );
+      expect(r.items[0].requires_confirmation).toBe(true);
+      expect(r.needs_confirmation).toBe(true);
+      expect(r.was_ambiguous).toBe(true);
+    });
+
+    it('T-CONFIRM-02: non-conflict explicit cooked sets needs_confirmation false', async () => {
+      const r = await resolve(
+        { userId: TEST_USER, rawText: '100g cooked rice', mealType: 'lunch' },
+        setupBasisDb(), TEST_CONFIG,
+      );
+      expect(r.items[0].requires_confirmation).toBe(false);
+      expect(r.needs_confirmation).toBe(false);
+      expect(r.was_ambiguous).toBe(false);
+    });
+  });
 });
+
 
 // =============================================================================
 // 2026-11-20 meal-parsing fixes (T-PARSE-*).
 // See supabase/migrations/20261120000000_meal_parsing_fixes.sql and the
 // state/entity-mismatch flag added to buildResolvedItem.
 // =============================================================================
+describe('foodResolverV2 — ambiguity <2 candidates (2026-11-22b)', () => {
+  it('T-AMBIG-01: term in ambiguous_terms but <2 candidates does NOT flag', async () => {
+    const db = setupDb();
+    // 'dal' is in ambiguity map but only has ONE candidate row.
+    db.ambiguity.set('dal', [{ food_id: 34, rank: 0 }]);
+
+    const r = await resolve(
+      { userId: TEST_USER, rawText: '1 bowl dal', mealType: 'lunch' },
+      db,
+      TEST_CONFIG,
+    );
+
+    expect(r.items[0].food_id).toBe(34);
+    expect(r.items[0].was_ambiguous).toBe(false);
+    expect(r.items[0].requires_confirmation).toBe(false);
+    expect(r.was_ambiguous).toBe(false);
+  });
+
+  it('T-AMBIG-02: term with 2+ candidates still flags', async () => {
+    const db = setupDb();
+    // Default setup has 2 candidates (34, 35) → still flags.
+    const r = await resolve(
+      { userId: TEST_USER, rawText: '1 bowl dal', mealType: 'lunch' },
+      db,
+      TEST_CONFIG,
+    );
+    expect(r.items[0].was_ambiguous).toBe(true);
+    expect(r.items[0].requires_confirmation).toBe(true);
+  });
+});
 describe('foodResolverV2 — meal-parsing fixes (2026-11-20)', () => {
   function setupEggSoyaDb(): FakeDb {
     const db = new FakeDb();

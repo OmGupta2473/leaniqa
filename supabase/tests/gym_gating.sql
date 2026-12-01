@@ -1,0 +1,538 @@
+-- Gym gating, capacity, and Option A archive tests.
+-- Runs inside a single BEGIN…ROLLBACK so no test data persists.
+--
+-- Usage:
+--   psql "$SUPABASE_DB_URL" -f supabase/tests/gym_gating.sql
+-- or via the SQL editor as a single script.
+--
+-- Any assertion failure raises and rolls back the whole transaction,
+-- failing the test run.
+
+begin;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Fixtures
+-- ─────────────────────────────────────────────────────────────────────────
+insert into auth.users
+  (id, email, encrypted_password, email_confirmed_at, created_at, updated_at, aud, role)
+values
+  ('00000000-0000-0000-0000-000000000001', 'free@test.local',  '', now(), now(), now(), 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-000000000002', 'paid@test.local',  '', now(), now(), now(), 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-000000000003', 'beta@test.local',  '', now(), now(), now(), 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-000000000004', 'owner@test.local', '', now(), now(), now(), 'authenticated', 'authenticated'),
+  ('00000000-0000-0000-0000-000000000005', 'grand@test.local', '', now(), now(), now(), 'authenticated', 'authenticated');
+
+insert into public.profiles (
+  id, email, name,
+  age, gender, height, weight, activity_level, maintenance_kcal, protein_target
+)
+values
+  ('00000000-0000-0000-0000-000000000001', 'free@test.local',  'Free User',
+   30, 'male', 175, 75, 'moderate', 2400, 140),
+  ('00000000-0000-0000-0000-000000000002', 'paid@test.local',  'Paid User',
+   30, 'male', 175, 75, 'moderate', 2400, 140),
+  ('00000000-0000-0000-0000-000000000003', 'beta@test.local',  'Beta User',
+   30, 'male', 175, 75, 'moderate', 2400, 140),
+  ('00000000-0000-0000-0000-000000000004', 'owner@test.local', 'Owner User',
+   30, 'male', 175, 75, 'moderate', 2400, 140),
+  ('00000000-0000-0000-0000-000000000005', 'grand@test.local', 'Grandfathered User',
+   30, 'male', 175, 75, 'moderate', 2400, 140);
+
+select public.provision_subscription(
+  p_user_id            := '00000000-0000-0000-0000-000000000002',
+  p_source             := 'manual',
+  p_plan               := 'discipline',
+  p_status             := 'active',
+  p_access_type        := 'subscription',
+  p_current_period_end := now() + interval '30 days'
+);
+
+select public.provision_subscription(
+  p_user_id            := '00000000-0000-0000-0000-000000000003',
+  p_source             := 'beta',
+  p_plan               := 'free',
+  p_status             := 'active',
+  p_access_type        := 'subscription',
+  p_current_period_end := null,
+  p_beta_expires_at    := now() + interval '30 days'
+);
+
+select public.provision_subscription(
+  p_user_id            := '00000000-0000-0000-0000-000000000004',
+  p_source             := 'manual',
+  p_plan               := 'discipline',
+  p_status             := 'active',
+  p_access_type        := 'subscription',
+  p_current_period_end := now() + interval '30 days'
+);
+
+insert into public.gyms (id, name, owner_email, owner_id, max_members)
+values ('aaaa0000-0000-0000-0000-000000000001',
+        'Test Gym A', 'owner@test.local',
+        '00000000-0000-0000-0000-000000000004', 5);
+
+insert into public.gym_owners (gym_id, user_id, role)
+values ('aaaa0000-0000-0000-0000-000000000001',
+        '00000000-0000-0000-0000-000000000004', 'creator');
+
+insert into public.promo_codes (id, gym_id, code, duration_days, max_redemptions, active)
+values ('cccc0000-0000-0000-0000-000000000001',
+        'aaaa0000-0000-0000-0000-000000000001',
+        'TESTCODE1', 30, 5, true);
+
+insert into public.promo_redemptions (
+  id, user_id, promo_code_id, gym_id, redeemed_at,
+  premium_until, membership_until, grants_tier,
+  share_meal_data, share_name,
+  consent_granted_at, consent_revoked_at
+) values (
+  'dddd0000-0000-0000-0000-000000000001',
+  '00000000-0000-0000-0000-000000000005',
+  'cccc0000-0000-0000-0000-000000000001',
+  'aaaa0000-0000-0000-0000-000000000001',
+  now(),
+  now() + interval '30 days',
+  now() + interval '30 days',
+  true,
+  true, true, now(), null
+);
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 1: every literal in resolve_user_access is classified
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_unknown text;
+begin
+  with src as (
+    select pg_get_functiondef('public.resolve_user_access(uuid)'::regprocedure) as def
+  ),
+  literals as (
+    select distinct (regexp_matches(src.def, '''([a-z][a-z0-9_]{2,40})''', 'g'))[1] as lit
+      from src
+  ),
+  known_technical as (
+    select unnest(array[
+      'free','discipline','premium','text','uuid','boolean','timestamptz',
+      'public','active','expired','halted','pending','cancelled',
+      'subscription','one_time','status_'
+    ]) as lit
+  ),
+  known_reasons as (
+    select unnest(array[
+      'no_record','beta_active','status_expired','status_halted',
+      'pending_activation','one_time_active','one_time_expired',
+      'cancelled_but_active','cancelled_and_ended','sub_active',
+      'sub_period_ended','unhandled','promo_active','promo_expired'
+    ]) as lit
+  )
+  select string_agg(lit, ', ')
+    into v_unknown
+    from literals
+   where lit not in (select lit from known_technical)
+     and lit not in (select lit from known_reasons);
+
+  if v_unknown is not null then
+    raise exception
+      'Coverage: resolve_user_access returns literal(s) not classified in '
+      'current_user_has_paid_tier allow/reject lists: %', v_unknown;
+  end if;
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 2: grandfathered free user (promo_active) is rejected by helper
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_tier text;
+  v_reason text;
+  v_gate boolean;
+begin
+  select tier, reason into v_tier, v_reason
+    from public.resolve_user_access('00000000-0000-0000-0000-000000000005');
+
+  if v_tier is distinct from 'premium' or v_reason is distinct from 'promo_active' then
+    raise exception 'grandfather: expected (premium,promo_active), got (%,%)',
+      v_tier, v_reason;
+  end if;
+
+  perform set_config('request.jwt.claims',
+    '{"sub":"00000000-0000-0000-0000-000000000005","role":"authenticated"}', true);
+  v_gate := public.current_user_has_paid_tier();
+  perform set_config('request.jwt.claims', '', true);
+
+  if v_gate is not false then
+    raise exception 'grandfather: helper must reject promo_active, got %', v_gate;
+  end if;
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 3: free user (no_record) rejected by redeem_promo_code
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_err text;
+begin
+  perform set_config('request.jwt.claims',
+    '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}', true);
+  begin
+    perform public.redeem_promo_code('TESTCODE1', false, false);
+  exception when others then
+    get stacked diagnostics v_err = message_text;
+  end;
+  perform set_config('request.jwt.claims', '', true);
+
+  if v_err is distinct from 'not_subscribed' then
+    raise exception 'free redeem: expected not_subscribed, got %', v_err;
+  end if;
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 4: beta user is allowed by helper
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_gate boolean;
+begin
+  perform set_config('request.jwt.claims',
+    '{"sub":"00000000-0000-0000-0000-000000000003","role":"authenticated"}', true);
+  v_gate := public.current_user_has_paid_tier();
+  perform set_config('request.jwt.claims', '', true);
+  if v_gate is not true then
+    raise exception 'beta: helper must allow beta_active, got %', v_gate;
+  end if;
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 5: paid user redeems → grants_tier=false, dual-write matches
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_uid uuid := '00000000-0000-0000-0000-000000000002';
+  v_row public.promo_redemptions%rowtype;
+begin
+  perform set_config('request.jwt.claims',
+    ('{"sub":"' || v_uid || '","role":"authenticated"}'), true);
+  perform public.redeem_promo_code('TESTCODE1', false, false);
+  perform set_config('request.jwt.claims', '', true);
+
+  select * into v_row from public.promo_redemptions where user_id = v_uid;
+  if not found then
+    raise exception 'paid redeem: no row created';
+  end if;
+  if v_row.grants_tier is not false then
+    raise exception 'paid redeem: new row must have grants_tier=false';
+  end if;
+  if v_row.membership_until <> v_row.premium_until then
+    raise exception 'paid redeem: premium_until must equal membership_until';
+  end if;
+  if v_row.membership_until <= now() then
+    raise exception 'paid redeem: membership_until must be future';
+  end if;
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 6: Option A — expired member redeems again → archived + new row
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_uid uuid := '00000000-0000-0000-0000-000000000002';
+  v_hist public.promo_redemption_history%rowtype;
+  v_new public.promo_redemptions%rowtype;
+  v_hist_count int;
+begin
+  -- Simulate an expired membership. Must backdate redeemed_at as well:
+  -- the CHECK constraint promo_redemptions_premium_after_redeem requires
+  -- premium_until > redeemed_at, so we push redeemed_at further into the
+  -- past than premium_until.
+  update public.promo_redemptions
+     set redeemed_at        = now() - interval '2 hours',
+         premium_until      = now() - interval '1 hour',
+         membership_until   = now() - interval '1 hour'
+   where user_id = v_uid;
+
+  perform set_config('request.jwt.claims',
+    ('{"sub":"' || v_uid || '","role":"authenticated"}'), true);
+  perform public.redeem_promo_code('TESTCODE1', false, false);
+  perform set_config('request.jwt.claims', '', true);
+
+  select count(*) into v_hist_count
+    from public.promo_redemption_history where user_id = v_uid;
+  if v_hist_count <> 1 then
+    raise exception 'Option A: expected 1 history row, got %', v_hist_count;
+  end if;
+
+  select * into v_hist from public.promo_redemption_history where user_id = v_uid;
+  if v_hist.archived_reason is distinct from 'replaced_on_redeem' then
+    raise exception 'Option A: wrong archived_reason %', v_hist.archived_reason;
+  end if;
+
+  select * into v_new from public.promo_redemptions where user_id = v_uid;
+  if v_new.membership_until <= now() then
+    raise exception 'Option A: new row membership_until must be future';
+  end if;
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 7: gym_full — 5 active members present, 6th rejected
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_uid uuid;
+  v_err text;
+  i int;
+begin
+  for i in 1..4 loop
+    v_uid := ('00000000-0000-0000-0000-00000000010' || i)::uuid;
+    insert into auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at, aud, role)
+      values (v_uid, 'fill' || i || '@test.local', '', now(), now(), now(), 'authenticated', 'authenticated');
+    insert into public.profiles (
+      id, email, name,
+      age, gender, height, weight, activity_level, maintenance_kcal, protein_target
+    )
+    values (
+      v_uid, 'fill' || i || '@test.local', 'Fill ' || i,
+      30, 'male', 175, 75, 'moderate', 2400, 140
+    );
+    insert into public.promo_redemptions (id, user_id, promo_code_id, gym_id, redeemed_at,
+      premium_until, membership_until, grants_tier, share_meal_data, share_name,
+      consent_granted_at, consent_revoked_at)
+    values (gen_random_uuid(), v_uid, 'cccc0000-0000-0000-0000-000000000001',
+      'aaaa0000-0000-0000-0000-000000000001', now(),
+      now() + interval '30 days', now() + interval '30 days', false, false, false, null, now());
+  end loop;
+
+  v_uid := '00000000-0000-0000-0000-000000000201';
+  insert into auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at, aud, role)
+    values (v_uid, 'sixth@test.local', '', now(), now(), now(), 'authenticated', 'authenticated');
+  insert into public.profiles (
+    id, email, name,
+    age, gender, height, weight, activity_level, maintenance_kcal, protein_target
+  )
+  values (
+    v_uid, 'sixth@test.local', 'Sixth',
+    30, 'male', 175, 75, 'moderate', 2400, 140
+  );
+  perform public.provision_subscription(
+    p_user_id := v_uid, p_source := 'manual', p_plan := 'discipline',
+    p_status := 'active', p_access_type := 'subscription',
+    p_current_period_end := now() + interval '30 days'
+  );
+
+  perform set_config('request.jwt.claims',
+    ('{"sub":"' || v_uid || '","role":"authenticated"}'), true);
+  begin
+    perform public.redeem_promo_code('TESTCODE1', false, false);
+  exception when others then
+    get stacked diagnostics v_err = message_text;
+  end;
+  perform set_config('request.jwt.claims', '', true);
+
+  if v_err is distinct from 'gym_full' then
+    raise exception 'gym_full: expected gym_full, got %', v_err;
+  end if;
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 8: lapsed owner — list_gym_members works, activity raises not_subscribed
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_uid uuid := '00000000-0000-0000-0000-000000000004';
+  v_err text;
+  v_count int;
+begin
+  update public.subscriptions
+     set status = 'expired', plan = 'free',
+         current_period_end = now() - interval '1 day'
+   where user_id = v_uid;
+
+  perform set_config('request.jwt.claims',
+    ('{"sub":"' || v_uid || '","role":"authenticated"}'), true);
+
+  select count(*) into v_count
+    from public.list_gym_members('aaaa0000-0000-0000-0000-000000000001');
+  if v_count < 1 then
+    raise exception 'lapsed owner: list_gym_members must still return rows, got 0';
+  end if;
+
+  begin
+    perform public.get_gym_member_activity(
+      'aaaa0000-0000-0000-0000-000000000001',
+      '00000000-0000-0000-0000-000000000002',
+      now() - interval '7 days',
+      now()
+    );
+  exception when others then
+    get stacked diagnostics v_err = message_text;
+  end;
+
+  perform set_config('request.jwt.claims', '', true);
+
+  if v_err is distinct from 'not_subscribed' then
+    raise exception 'lapsed owner: expected not_subscribed, got %', v_err;
+  end if;
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 8b: create_gym happy path — paid user with no gym creates one
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_uid    uuid := '00000000-0000-0000-0000-000000000002';
+  v_gym_id uuid;
+  v_count  int;
+begin
+  -- Defensive: ensure no residual ownership from an earlier test
+  delete from public.gym_owners where user_id = v_uid;
+  delete from public.gyms       where owner_id = v_uid;
+
+  perform set_config('request.jwt.claims',
+    ('{"sub":"' || v_uid || '","email":"paid@test.local","role":"authenticated"}'),
+    true);
+
+  select gym_id into v_gym_id from public.create_gym('Paid User Gym');
+
+  perform set_config('request.jwt.claims', '', true);
+
+  if v_gym_id is null then
+    raise exception 'create_gym: no gym_id returned';
+  end if;
+
+  select count(*) into v_count
+    from public.gyms
+   where id = v_gym_id
+     and owner_id = v_uid
+     and owner_email = 'paid@test.local';
+  if v_count <> 1 then
+    raise exception 'create_gym: gyms row not created (count=%)', v_count;
+  end if;
+
+  select count(*) into v_count
+    from public.gym_owners
+   where gym_id = v_gym_id
+     and user_id = v_uid
+     and role = 'creator';
+  if v_count <> 1 then
+    raise exception 'create_gym: gym_owners creator row not created (count=%)', v_count;
+  end if;
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 8c: create_gym again → already_owner
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_uid uuid := '00000000-0000-0000-0000-000000000002';
+  v_err text;
+begin
+  perform set_config('request.jwt.claims',
+    ('{"sub":"' || v_uid || '","email":"paid@test.local","role":"authenticated"}'),
+    true);
+  begin
+    perform public.create_gym('Second Gym');
+  exception when others then
+    get stacked diagnostics v_err = message_text;
+  end;
+  perform set_config('request.jwt.claims', '', true);
+
+  if v_err is distinct from 'already_owner' then
+    raise exception 'create_gym twice: expected already_owner, got %', v_err;
+  end if;
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 8d: create_gym as free user → not_subscribed
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_uid uuid := '00000000-0000-0000-0000-000000000001';
+  v_err text;
+begin
+  perform set_config('request.jwt.claims',
+    ('{"sub":"' || v_uid || '","email":"free@test.local","role":"authenticated"}'),
+    true);
+  begin
+    perform public.create_gym('Free Gym');
+  exception when others then
+    get stacked diagnostics v_err = message_text;
+  end;
+  perform set_config('request.jwt.claims', '', true);
+
+  if v_err is distinct from 'not_subscribed' then
+    raise exception 'create_gym free: expected not_subscribed, got %', v_err;
+  end if;
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 8e: create_gym as grandfathered promo_active → not_subscribed
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_uid uuid := '00000000-0000-0000-0000-000000000005';
+  v_err text;
+begin
+  perform set_config('request.jwt.claims',
+    ('{"sub":"' || v_uid || '","email":"grand@test.local","role":"authenticated"}'),
+    true);
+  begin
+    perform public.create_gym('Grandfathered Gym');
+  exception when others then
+    get stacked diagnostics v_err = message_text;
+  end;
+  perform set_config('request.jwt.claims', '', true);
+
+  if v_err is distinct from 'not_subscribed' then
+    raise exception 'create_gym grandfathered: expected not_subscribed, got %', v_err;
+  end if;
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 9: direct insert into gyms / gym_owners denied for authenticated
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+begin
+  perform set_config('request.jwt.claims',
+    '{"sub":"00000000-0000-0000-0000-000000000004","role":"authenticated"}', true);
+end $$;
+set local role authenticated;
+
+do $$
+declare
+  v_ok boolean := false;
+begin
+  begin
+    insert into public.gyms (name, owner_email)
+      values ('Direct Insert Gym', 'owner@test.local');
+    v_ok := true;
+  exception when insufficient_privilege then
+    null;  -- expected: RLS enabled + no INSERT policy
+  end;
+  if v_ok then
+    raise exception 'ASSERT FAILED: direct insert into gyms was allowed';
+  end if;
+end $$;
+
+do $$
+declare
+  v_ok boolean := false;
+begin
+  begin
+    insert into public.gym_owners (gym_id, user_id, role)
+      values ('aaaa0000-0000-0000-0000-000000000001',
+              '00000000-0000-0000-0000-000000000001', 'creator');
+    v_ok := true;
+  exception when insufficient_privilege then
+    null;  -- expected
+  end;
+  if v_ok then
+    raise exception 'ASSERT FAILED: direct insert into gym_owners was allowed';
+  end if;
+end $$;
+
+reset role;
+select set_config('request.jwt.claims', '', true);
+
+do $$ begin raise notice 'gym_gating tests passed'; end $$;
+
+rollback;

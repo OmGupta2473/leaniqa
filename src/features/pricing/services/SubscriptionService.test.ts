@@ -3,10 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   getUserId: vi.fn(),
+  invoke: vi.fn(),
 }));
 
 vi.mock('@/shared/utils/supabase', () => ({
-  supabase: { rpc: mocks.rpc },
+  supabase: { rpc: mocks.rpc, functions: { invoke: mocks.invoke } },
 }));
 vi.mock('@/features/auth/services/authService', () => ({
   authService: { getUserId: mocks.getUserId },
@@ -171,4 +172,73 @@ describe('subscriptionService.getSubscriptionStatus', () => {
     expect(result.hasAccess).toBe(false);
     expect(result.status).toBe('error');
   });
+  describe('subscriptionService.startCheckout — guard integration', () => {
+  it('returns status 409 when resolve_purchase_guard blocks', async () => {
+    mocks.invoke.mockRejectedValue({
+      name: 'FunctionsHttpError',
+      message: 'edge function error',
+      context: new Response(
+        JSON.stringify({ error: 'You already have an active subscription.' }),
+        { status: 409, headers: { 'content-type': 'application/json' } },
+      ),
+    });
+
+    const result = await subscriptionService.startCheckout('discipline', 'monthly');
+    expect(result.status).toBe(409);
+    expect(result.subscriptionId).toBeNull();
+    expect(result.error).toContain('already have an active subscription');
+  });
+
+  it('proceeds when guard allows', async () => {
+    mocks.invoke.mockResolvedValue({
+      data: {
+        subscription_id: 'sub_xyz',
+        razorpay_key_id: 'rzp_test',
+        short_url: 'https://rzp.io/l/example',
+      },
+      error: null,
+    });
+
+    const result = await subscriptionService.startCheckout('discipline', 'monthly');
+    expect(result.status).toBe(200);
+    expect(result.subscriptionId).toBe('sub_xyz');
+    expect(result.error).toBeNull();
+  });
+});
+describe('subscriptionService.startCheckout — guard integration', () => {
+  it('returns status 409 when resolve_purchase_guard blocks', async () => {
+    mocks.invoke.mockRejectedValue({
+      name: 'FunctionsHttpError',
+      message: 'edge function error',
+      context: new Response(
+        JSON.stringify({
+          error: 'You already have an active subscription.',
+          error_code: 'duplicate_subscription',
+        }),
+        { status: 409, headers: { 'content-type': 'application/json' } },
+      ),
+    });
+
+    const result = await subscriptionService.startCheckout('discipline', 'monthly');
+    expect(result.status).toBe(409);
+    expect(result.subscriptionId).toBeNull();
+    expect(result.error).toContain('already have an active subscription');
+  });
+
+  it('proceeds when guard allows', async () => {
+    mocks.invoke.mockResolvedValue({
+      data: {
+        subscription_id: 'sub_xyz',
+        razorpay_key_id: 'rzp_test',
+        short_url: 'https://rzp.io/l/example',
+      },
+      error: null,
+    });
+
+    const result = await subscriptionService.startCheckout('discipline', 'monthly');
+    expect(result.status).toBe(200);
+    expect(result.subscriptionId).toBe('sub_xyz');
+    expect(result.error).toBeNull();
+  });
+});
 });

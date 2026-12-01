@@ -60,7 +60,7 @@ function RedeemForm() {
         haptics.success();
         toast({
           type: 'success',
-          message: `Gym code redeemed. Premium until ${formatDate(result.redemption.premiumUntil)}.`,
+          message: `Gym code redeemed. Member until ${formatDate(result.redemption.membershipUntil)}.`,
           duration: 4000,
         });
         setCode('');
@@ -97,7 +97,7 @@ function RedeemForm() {
             Have a gym code?
           </div>
           <div className="text-[clamp(0.72rem,1.85dvh,0.85rem)] text-zinc-400 leading-snug mt-0.5">
-            Apply to get 1 month free premium.
+            Redeem a code from your gym to join as a member.
           </div>
         </div>
       </div>
@@ -168,7 +168,7 @@ function RedeemForm() {
 function ActiveOrExpiredCard({ redemption }: { redemption: PromoRedemption }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
-  const isActive = new Date(redemption.premiumUntil) > new Date();
+  const isActive = new Date(redemption.membershipUntil) > new Date();
 
   const consentMutation = useMutation({
     mutationFn: ({ mealData, name }: { mealData: boolean, name: boolean }) => 
@@ -235,10 +235,13 @@ function ActiveOrExpiredCard({ redemption }: { redemption: PromoRedemption }) {
           isActive ? 'text-zinc-400' : 'text-zinc-500'
         }`}
       >
-        {isActive ? 'Premium until ' : 'Premium ended '}
+        {isActive ? 'Membership until ' : 'Membership ended '}
         <span className={isActive ? 'text-zinc-200' : 'text-zinc-400'}>
-          {formatDate(redemption.premiumUntil)}
+          {formatDate(redemption.membershipUntil)}
         </span>
+      </div>
+      <div className="text-[clamp(0.65rem,1.7dvh,0.78rem)] text-zinc-500 mt-1">
+        Member since {formatDate(redemption.redeemedAt)}
       </div>
 
       <div className="flex items-center justify-between gap-4 mt-4 pt-4 border-t border-[rgba(255,255,255,0.06)]">

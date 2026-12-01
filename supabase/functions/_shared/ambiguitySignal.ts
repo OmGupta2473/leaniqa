@@ -23,14 +23,9 @@
 export interface AmbiguityCheckItem {
   input_term: string;
   layer: string;
-  candidates?: unknown[] | null;
-  /** Set by the resolver when a state/entity mismatch was detected during
-   *  buildResolvedItem (e.g. user said 'raw' but the matched entity is a
-   *  prepared dish like '* curry'). Treated as ambiguous so the item is
-   *  surfaced for review and blocked from memory writes. */
+  candidates?: unknown | null;
   was_ambiguous?: boolean;
 }
-
 /**
  * True when this single item is ambiguous, regardless of layer.
  *
@@ -46,11 +41,16 @@ export function itemHasAmbiguitySignal(
   ambiguousTerms: ReadonlySet<string>,
 ): boolean {
   if (item.was_ambiguous === true) return true;
+
   if (item.layer === 'ambiguous') return true;
-  if ((item.candidates?.length ?? 0) >= 2) return true;
-  const term = item.input_term.trim().toLowerCase();
-  if (term.length > 0 && ambiguousTerms.has(term)) return true;
-  return false;
+
+  if (Array.isArray(item.candidates) && item.candidates.length >= 2) {
+    return true;
+  }
+
+  return ambiguousTerms.has(
+    item.input_term.toLowerCase().trim(),
+  );
 }
 
 /**
