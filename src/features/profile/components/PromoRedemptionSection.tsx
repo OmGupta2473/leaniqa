@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { Gift, AlertTriangle } from 'lucide-react';
@@ -47,6 +48,7 @@ export function PromoRedemptionSection() {
 }
 
 function RedeemForm() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [code, setCode] = useState('');
@@ -58,16 +60,23 @@ function RedeemForm() {
     onSuccess: async (result) => {
       if (result.ok && result.redemption) {
         haptics.success();
-        toast({
-          type: 'success',
-          message: `Gym code redeemed. Member until ${formatDate(result.redemption.membershipUntil)}.`,
-          duration: 4000,
-        });
         setCode('');
         setShareMealData(false);
         setError(null);
         await queryClient.invalidateQueries({ queryKey: QUERY_KEY });
         await queryClient.invalidateQueries({ queryKey: ['subscription'] });
+        // Replace toast-and-close with a celebratory full-screen success
+        // that mirrors SubscriptionSuccessPage. Query params are less
+        // useful than state because we want gym name + both dates without
+        // an extra round-trip. PromoJoinSuccessPage falls back to
+        // promoService.getRedemption() on reload.
+        navigate('/profile/gym-joined', {
+          state: {
+            gymName: result.redemption.gymName,
+            membershipUntil: result.redemption.membershipUntil,
+            redeemedAt: result.redemption.redeemedAt,
+          },
+        });
       } else {
         const message = result.error ?? 'Could not redeem this code.';
         setError(message);

@@ -48,7 +48,7 @@ describe('promoService.redeem', () => {
     expect(result.redemption).toMatchObject({
       gymId: 'gym-1',
       gymName: 'Test Gym',
-      premiumUntil: '2026-12-05T12:00:00Z',
+      membershipUntil: '2026-12-05T12:00:00Z',   // was premiumUntil
       shareMealData: true,
       shareName: true,
     });
@@ -126,6 +126,7 @@ describe('promoService.getRedemption', () => {
   it('T-PROMO-4: returns null when no row', async () => {
     const chain: any = {
       select: vi.fn(() => chain),
+      eq: vi.fn(() => chain),
       order: vi.fn(() => chain),
       limit: vi.fn(() => chain),
       maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
@@ -149,12 +150,13 @@ describe('promoService.getRedemption', () => {
   it('T-PROMO-5: returns joined object when row exists', async () => {
     const chain: any = {
       select: vi.fn(() => chain),
+      eq: vi.fn(() => chain),
       order: vi.fn(() => chain),
       limit: vi.fn(() => chain),
       maybeSingle: vi.fn().mockResolvedValue({
         data: {
           gym_id: 'gym-1',
-          premium_until: '2026-12-05T12:00:00Z',
+          membership_until: '2026-12-05T12:00:00Z',   // was premium_until
           share_meal_data: true,
           share_name: true,
           redeemed_at: '2026-11-05T12:00:00Z',
@@ -171,7 +173,7 @@ describe('promoService.getRedemption', () => {
     expect(result).toMatchObject({
       gymId: 'gym-1',
       gymName: 'Test Gym',
-      premiumUntil: '2026-12-05T12:00:00Z',
+      membershipUntil: '2026-12-05T12:00:00Z',   // was premiumUntil
       shareMealData: true,
       shareName: true,
     });

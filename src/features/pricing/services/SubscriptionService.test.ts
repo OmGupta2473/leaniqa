@@ -18,9 +18,10 @@ import { subscriptionService } from './subscriptionService';
 interface RpcReturns {
   row?: Record<string, unknown> | null;
   access?: { has_access: boolean; tier: string; reason: string };
+  promoUntil?: string | null;
 }
 
-function wireRpc({ row = null, access }: RpcReturns) {
+function wireRpc({ row = null, access, promoUntil = null }: RpcReturns) {
   mocks.rpc.mockImplementation((fn: string) => {
     if (fn === 'get_or_create_subscription') {
       return Promise.resolve({ data: row, error: null });
@@ -30,6 +31,9 @@ function wireRpc({ row = null, access }: RpcReturns) {
         data: access ? [access] : [],
         error: null,
       });
+    }
+    if (fn === 'get_my_promo_membership_until') {
+      return Promise.resolve({ data: promoUntil, error: null });
     }
     return Promise.resolve({ data: null, error: null });
   });
@@ -171,6 +175,164 @@ describe('subscriptionService.getSubscriptionStatus', () => {
     expect(result.plan).toBe('free');
     expect(result.hasAccess).toBe(false);
     expect(result.status).toBe('error');
+  });
+
+  // ─── Stacking display tests (continuity: GREATEST) ───────────────────
+
+  it('promo remainder extends effectivePeriodEnd when sub ends first', async () => {
+    wireRpc({
+      row: {
+        plan: 'premium',
+        status: 'active',
+        access_type: 'subscription',
+        current_period_end: '2026-12-15T00:00:00Z',
+        billing_cycle: 'monthly',
+        razorpay_subscription_id: 'sub_abc',
+      },
+      access: { has_access: true, tier: 'premium', reason: 'sub_active' },
+      promoUntil: '2026-12-25T00:00:00Z',
+    });
+
+    const result = await subscriptionService.getSubscriptionStatus();
+    expect(result.effectiveStatus).toBe('sub_active');
+    // Promo end (Dec 25) > sub end (Dec 15) → promo wins for display.
+    expect(result.effectivePeriodEnd).toBe('2026-12-25T00:00:00Z');
+    expect(result.hasAccess).toBe(true);
+  });
+
+  it('sub period end wins when longer than promo remainder', async () => {
+    wireRpc({
+      row: {
+        plan: 'premium',
+        status: 'active',
+        access_type: 'subscription',
+        current_period_end: '2027-01-15T00:00:00Z',
+        billing_cycle: 'monthly',
+        razorpay_subscription_id: 'sub_abc',
+      },
+      access: { has_access: true, tier: 'premium', reason: 'sub_active' },
+      promoUntil: '2026-12-25T00:00:00Z',
+    });
+
+    const result = await subscriptionService.getSubscriptionStatus();
+    expect(result.effectiveStatus).toBe('sub_active');
+    expect(result.effectivePeriodEnd).toBe('2027-01-15T00:00:00Z');
+  });
+
+  it('paid sub without promo → effectivePeriodEnd = currentPeriodEnd', async () => {
+    wireRpc({
+      row: {
+        plan: 'discipline',
+        status: 'active',
+        access_type: 'subscription',
+        current_period_end: '2026-12-15T00:00:00Z',
+        billing_cycle: 'monthly',
+        razorpay_subscription_id: 'sub_xyz',
+      },
+      access: { has_access: true, tier: 'discipline', reason: 'sub_active' },
+      promoUntil: null,
+    });
+
+    const result = await subscriptionService.getSubscriptionStatus();
+    expect(result.effectivePeriodEnd).toBe('2026-12-15T00:00:00Z');
+  });
+
+  it('no regression: hasAccess stays true when paid sub + active promo coexist', async () => {
+    wireRpc({
+      row: {
+        plan: 'premium',
+        status: 'active',
+        access_type: 'subscription',
+        current_period_end: '2026-12-15T00:00:00Z',
+      },
+      access: { has_access: true, tier: 'premium', reason: 'sub_active' },
+      promoUntil: '2026-12-25T00:00:00Z',
+    });
+
+    const result = await subscriptionService.getSubscriptionStatus();
+    expect(result.hasAccess).toBe(true);
+    expect(result.plan).toBe('premium');
+    // The subscription reason wins — resolve_user_access already prefers it.
+    expect(result.accessReason).toBe('sub_active');
+  });
+
+  // ─── Stacking display tests (continuity: GREATEST) ───────────────────
+
+  it('promo remainder extends effectivePeriodEnd when sub ends first', async () => {
+    wireRpc({
+      row: {
+        plan: 'premium',
+        status: 'active',
+        access_type: 'subscription',
+        current_period_end: '2026-12-15T00:00:00Z',
+        billing_cycle: 'monthly',
+        razorpay_subscription_id: 'sub_abc',
+      },
+      access: { has_access: true, tier: 'premium', reason: 'sub_active' },
+      promoUntil: '2026-12-25T00:00:00Z',
+    });
+
+    const result = await subscriptionService.getSubscriptionStatus();
+    expect(result.effectiveStatus).toBe('sub_active');
+    // Promo end (Dec 25) > sub end (Dec 15) → promo wins for display.
+    expect(result.effectivePeriodEnd).toBe('2026-12-25T00:00:00Z');
+    expect(result.hasAccess).toBe(true);
+  });
+
+  it('sub period end wins when longer than promo remainder', async () => {
+    wireRpc({
+      row: {
+        plan: 'premium',
+        status: 'active',
+        access_type: 'subscription',
+        current_period_end: '2027-01-15T00:00:00Z',
+        billing_cycle: 'monthly',
+        razorpay_subscription_id: 'sub_abc',
+      },
+      access: { has_access: true, tier: 'premium', reason: 'sub_active' },
+      promoUntil: '2026-12-25T00:00:00Z',
+    });
+
+    const result = await subscriptionService.getSubscriptionStatus();
+    expect(result.effectiveStatus).toBe('sub_active');
+    expect(result.effectivePeriodEnd).toBe('2027-01-15T00:00:00Z');
+  });
+
+  it('paid sub without promo → effectivePeriodEnd = currentPeriodEnd', async () => {
+    wireRpc({
+      row: {
+        plan: 'discipline',
+        status: 'active',
+        access_type: 'subscription',
+        current_period_end: '2026-12-15T00:00:00Z',
+        billing_cycle: 'monthly',
+        razorpay_subscription_id: 'sub_xyz',
+      },
+      access: { has_access: true, tier: 'discipline', reason: 'sub_active' },
+      promoUntil: null,
+    });
+
+    const result = await subscriptionService.getSubscriptionStatus();
+    expect(result.effectivePeriodEnd).toBe('2026-12-15T00:00:00Z');
+  });
+
+  it('no regression: hasAccess stays true when paid sub + active promo coexist', async () => {
+    wireRpc({
+      row: {
+        plan: 'premium',
+        status: 'active',
+        access_type: 'subscription',
+        current_period_end: '2026-12-15T00:00:00Z',
+      },
+      access: { has_access: true, tier: 'premium', reason: 'sub_active' },
+      promoUntil: '2026-12-25T00:00:00Z',
+    });
+
+    const result = await subscriptionService.getSubscriptionStatus();
+    expect(result.hasAccess).toBe(true);
+    expect(result.plan).toBe('premium');
+    // The subscription reason wins — resolve_user_access already prefers it.
+    expect(result.accessReason).toBe('sub_active');
   });
   describe('subscriptionService.startCheckout — guard integration', () => {
   it('returns status 409 when resolve_purchase_guard blocks', async () => {

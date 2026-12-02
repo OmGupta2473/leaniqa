@@ -748,6 +748,68 @@ begin
   end if;
 end $$;
 
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 14: paid sub + active promo → access never regresses.
+-- resolve_user_access prefers the subscription; current_user_has_paid_tier
+-- accepts the paid reason (sub_active is in the allow-list). The GREATEST
+-- display logic in subscriptionService is unit-tested in
+-- SubscriptionService.test.ts.
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_uid        uuid := '00000000-0000-0000-0000-000000000002';
+  v_has_access boolean;
+  v_tier       text;
+  v_reason     text;
+  v_gate       boolean;
+  v_promo_ok   boolean;
+begin
+  -- Paid user 0002 has an expired sub (from Test 6/8b). Reinstate active.
+  update public.subscriptions
+     set plan = 'discipline', status = 'active', access_type = 'subscription',
+         source = 'manual', current_period_end = now() + interval '15 days'
+   where user_id = v_uid;
+
+  -- Refresh the promo row to active (Test 6 left it expired).
+  update public.promo_redemptions
+     set redeemed_at      = now() - interval '1 day',
+         premium_until    = now() + interval '25 days',
+         membership_until = now() + interval '25 days',
+         grants_tier      = true
+   where user_id = v_uid;
+
+  select exists (
+    select 1 from public.promo_redemptions
+     where user_id = v_uid and membership_until > now()
+  ) into v_promo_ok;
+  if not v_promo_ok then
+    raise exception 'stacking: fixture setup failed (no active promo)';
+  end if;
+
+  select has_access, tier, reason
+    into v_has_access, v_tier, v_reason
+    from public.resolve_user_access(v_uid);
+
+  -- resolve_user_access must prefer the paid subscription. If it ever
+  -- regressed to promo_active or free, the user would silently lose
+  -- access on the day their paid period crossed into the promo window.
+  if v_has_access is not true
+     or v_tier is distinct from 'discipline'
+     or v_reason is distinct from 'sub_active' then
+    raise exception
+      'stacking: expected (true,discipline,sub_active), got (%,%,%)',
+      v_has_access, v_tier, v_reason;
+  end if;
+
+  perform set_config('request.jwt.claims',
+    ('{"sub":"' || v_uid || '","role":"authenticated"}'), true);
+  v_gate := public.current_user_has_paid_tier();
+  perform set_config('request.jwt.claims', '', true);
+  if v_gate is not true then
+    raise exception 'stacking: helper must accept paid sub, got %', v_gate;
+  end if;
+end $$;
+
 do $$ begin raise notice 'gym_gating tests passed'; end $$;
 
 rollback;

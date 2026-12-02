@@ -125,13 +125,24 @@ export const subscriptionService = {
     try {
       const userId = await authService.getUserId();
 
-      const [rowRes, accessRes] = await Promise.all([
+      const [rowRes, accessRes, promoRes] = await Promise.all([
         supabase.rpc('get_or_create_subscription', { p_user_id: userId }),
         supabase.rpc('resolve_user_access', { p_user_id: userId }),
+        // Display-only helper. See get_my_promo_membership_until() migration.
+        // Never gates access; only feeds effectivePeriodEnd below.
+        supabase.rpc('get_my_promo_membership_until'),
       ]);
 
       if (rowRes.error) throw rowRes.error;
       if (accessRes.error) throw accessRes.error;
+
+      // Promo lookup is optional. A missing RPC (deploy-order gap) or a
+      // null response both fall back to no-promo behavior — never surfaces
+      // an error state to the caller.
+      const promoMembershipUntil: string | null =
+        promoRes.error || typeof promoRes.data !== 'string'
+          ? null
+          : (promoRes.data as string);
 
       const raw = rowRes.data as Record<string, unknown> | null;
       const accessRows = Array.isArray(accessRes.data)
@@ -189,12 +200,34 @@ export const subscriptionService = {
       // Only show a period-end date when the effective status is a paid
       // period. `current_period_end` on the raw row is unreliable for
       // beta/promo users (it can be a past date while access is live).
-      const effectivePeriodEnd =
-        effectiveStatus === 'sub_active' ||
-        effectiveStatus === 'cancelled_but_active' ||
-        effectiveStatus === 'one_time_active'
-          ? currentPeriodEnd
-          : null;
+      // Continuity-stacking display: for paid periods, show the later of
+      // (current_period_end, promo.membership_until). A user who buys a
+      // paid plan while their 1-month promo is still active stays premium
+      // continuously — resolve_user_access prefers the sub, and this field
+      // surfaces the later end so the promo remainder is not silently
+      // dropped from the display.
+      //
+      // DISPLAY-ONLY. Does not shift Razorpay's renewal clock and does not
+      // literally add promo_end + billing_cycle. Literal addition requires
+      // a separate access_until column + webhook change (not shipped).
+      const effectivePeriodEnd: string | null = (() => {
+        if (
+          effectiveStatus === 'sub_active' ||
+          effectiveStatus === 'cancelled_but_active' ||
+          effectiveStatus === 'one_time_active'
+        ) {
+          if (!currentPeriodEnd) return promoMembershipUntil;
+          if (!promoMembershipUntil) return currentPeriodEnd;
+          return new Date(currentPeriodEnd).getTime() >=
+                 new Date(promoMembershipUntil).getTime()
+            ? currentPeriodEnd
+            : promoMembershipUntil;
+        }
+        if (effectiveStatus === 'promo_active') {
+          return promoMembershipUntil;
+        }
+        return null;
+      })();
 
       return {
         isPremium: plan !== 'free',
