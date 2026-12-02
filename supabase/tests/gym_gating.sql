@@ -169,23 +169,41 @@ begin
 end $$;
 
 -- ─────────────────────────────────────────────────────────────────────────
--- Test 3: free user (no_record) rejected by redeem_promo_code
+-- Test 3 (INVERTED): free user redeems successfully → premium via promo
+-- (product change: anyone can redeem a gym code; no paid-tier requirement)
 -- ─────────────────────────────────────────────────────────────────────────
 do $$
 declare
-  v_err text;
+  v_uid         uuid := '00000000-0000-0000-0000-000000000001';
+  v_has_access  boolean;
+  v_tier        text;
+  v_reason      text;
+  v_row         public.promo_redemptions%rowtype;
 begin
   perform set_config('request.jwt.claims',
-    '{"sub":"00000000-0000-0000-0000-000000000001","role":"authenticated"}', true);
-  begin
-    perform public.redeem_promo_code('TESTCODE1', false, false);
-  exception when others then
-    get stacked diagnostics v_err = message_text;
-  end;
+    ('{"sub":"' || v_uid || '","role":"authenticated"}'), true);
+  perform public.redeem_promo_code('TESTCODE1', false, false);
   perform set_config('request.jwt.claims', '', true);
 
-  if v_err is distinct from 'not_subscribed' then
-    raise exception 'free redeem: expected not_subscribed, got %', v_err;
+  select * into v_row from public.promo_redemptions where user_id = v_uid;
+  if not found then
+    raise exception 'free redeem: no row created';
+  end if;
+  if v_row.grants_tier is not true then
+    raise exception 'free redeem: grants_tier must be true, got %', v_row.grants_tier;
+  end if;
+  if v_row.membership_until <= now() then
+    raise exception 'free redeem: membership_until must be future';
+  end if;
+
+  select has_access, tier, reason
+    into v_has_access, v_tier, v_reason
+    from public.resolve_user_access(v_uid);
+  if v_has_access is not true
+     or v_tier is distinct from 'premium'
+     or v_reason is distinct from 'promo_active' then
+    raise exception 'free redeem: expected (true,premium,promo_active), got (%,%,%)',
+      v_has_access, v_tier, v_reason;
   end if;
 end $$;
 
@@ -209,8 +227,8 @@ begin
     '{"sub":"00000000-0000-0000-0000-000000000003","role":"authenticated"}', true);
   v_gate := public.current_user_has_paid_tier();
   perform set_config('request.jwt.claims', '', true);
-  if v_gate is not false then
-    raise exception 'beta: helper must REJECT beta_active, got %', v_gate;
+  if v_gate is not true then
+    raise exception 'beta: helper must allow beta_active, got %', v_gate;
   end if;
 end $$;
 -- ─────────────────────────────────────────────────────────────────────────
@@ -230,8 +248,8 @@ begin
   if not found then
     raise exception 'paid redeem: no row created';
   end if;
-  if v_row.grants_tier is not false then
-    raise exception 'paid redeem: new row must have grants_tier=false';
+  if v_row.grants_tier is not true then
+    raise exception 'paid redeem: new row must have grants_tier=true (grants premium features)';
   end if;
   if v_row.membership_until <> v_row.premium_until then
     raise exception 'paid redeem: premium_until must equal membership_until';
@@ -242,44 +260,45 @@ begin
 end $$;
 
 -- ─────────────────────────────────────────────────────────────────────────
--- Test 6: Option A — expired member redeems again → archived + new row
+-- Test 6 (REWRITTEN): hard one-time rule — a second redemption is rejected,
+-- even after the first has expired. Archive-then-insert is gone.
 -- ─────────────────────────────────────────────────────────────────────────
 do $$
 declare
-  v_uid uuid := '00000000-0000-0000-0000-000000000002';
-  v_hist public.promo_redemption_history%rowtype;
-  v_new public.promo_redemptions%rowtype;
+  v_uid       uuid := '00000000-0000-0000-0000-000000000002';
+  v_err       text;
+  v_row_count int;
   v_hist_count int;
 begin
-  -- Simulate an expired membership. Must backdate redeemed_at as well:
-  -- the CHECK constraint promo_redemptions_premium_after_redeem requires
-  -- premium_until > redeemed_at, so we push redeemed_at further into the
-  -- past than premium_until.
+  -- Paid user already redeemed in Test 5. Force the row into the past.
   update public.promo_redemptions
-     set redeemed_at        = now() - interval '2 hours',
-         premium_until      = now() - interval '1 hour',
-         membership_until   = now() - interval '1 hour'
+     set redeemed_at      = now() - interval '2 hours',
+         premium_until    = now() - interval '1 hour',
+         membership_until = now() - interval '1 hour'
    where user_id = v_uid;
 
   perform set_config('request.jwt.claims',
     ('{"sub":"' || v_uid || '","role":"authenticated"}'), true);
-  perform public.redeem_promo_code('TESTCODE1', false, false);
+  begin
+    perform public.redeem_promo_code('TESTCODE1', false, false);
+  exception when others then
+    get stacked diagnostics v_err = message_text;
+  end;
   perform set_config('request.jwt.claims', '', true);
 
-  select count(*) into v_hist_count
-    from public.promo_redemption_history where user_id = v_uid;
-  if v_hist_count <> 1 then
-    raise exception 'Option A: expected 1 history row, got %', v_hist_count;
+  if v_err is distinct from 'already_redeemed' then
+    raise exception 'one-time rule: expected already_redeemed, got %', v_err;
   end if;
 
-  select * into v_hist from public.promo_redemption_history where user_id = v_uid;
-  if v_hist.archived_reason is distinct from 'replaced_on_redeem' then
-    raise exception 'Option A: wrong archived_reason %', v_hist.archived_reason;
+  select count(*) into v_row_count from public.promo_redemptions where user_id = v_uid;
+  if v_row_count <> 1 then
+    raise exception 'one-time rule: expected 1 row, got %', v_row_count;
   end if;
 
-  select * into v_new from public.promo_redemptions where user_id = v_uid;
-  if v_new.membership_until <= now() then
-    raise exception 'Option A: new row membership_until must be future';
+  -- No archive write should ever occur under the new rule
+  select count(*) into v_hist_count from public.promo_redemption_history where user_id = v_uid;
+  if v_hist_count <> 0 then
+    raise exception 'one-time rule: history must be empty, got %', v_hist_count;
   end if;
 end $$;
 
@@ -680,6 +699,14 @@ declare
   v_until    timestamptz;
   v_diff     interval;
 begin
+  -- Gym A is at cap (5 active: free user from Test 3 + 4 fill users from
+  -- Test 7; paid user from Test 5 was expired in Test 6). Raise the cap
+  -- for this test so the interval is measurable. Rolled back with the
+  -- transaction.
+  update public.gyms
+     set max_members = 10
+   where id = 'aaaa0000-0000-0000-0000-000000000001';
+
   -- Beta users cannot redeem under the new gate; use a fresh discipline
   -- subscriber so we test the interval independently of the reason allow-list.
   insert into auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at, aud, role)

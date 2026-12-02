@@ -57,7 +57,6 @@ function rpcErrorMessage(code: string): string {
     case "code_exhausted": return "That code has reached its redemption limit.";
     case "cannot_redeem_own_gym": return "You can't redeem a code from your own gym.";
     case "not_authenticated": return "Please sign in again.";
-    case "not_subscribed": return "Upgrade to a paid plan to redeem a gym code.";
     case "gym_full": return "This gym has reached its member limit.";
     default: return "Could not redeem this code.";
   }
@@ -73,7 +72,6 @@ function mapRpcError(
   if (message.includes("code_exhausted"))    return { error_code: "code_exhausted",    status: 400 };
   if (message.includes("cannot_redeem_own_gym")) return { error_code: "cannot_redeem_own_gym", status: 403 };
   if (message.includes("not_authenticated")) return { error_code: "not_authenticated", status: 401 };
-  if (message.includes("not_subscribed"))    return { error_code: "not_subscribed",    status: 403 };
   if (message.includes("gym_full"))          return { error_code: "gym_full",          status: 400 };
   if (code === "23505" && message.includes("promo_redemptions_one_per_user")) {
     return { error_code: "already_redeemed", status: 409 };

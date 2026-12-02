@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ShieldCheck, XCircle, ChevronDown } from 'lucide-react';
@@ -6,8 +6,10 @@ import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '@/shared/utils/utils';
 import { PRICING_PLANS, ANNUAL_SAVING_PERCENT, type PricingPlan } from '../plans';
 import { PricingCard, type CardState } from './PricingCard';
+import { PromoAccessBanner } from './PromoAccessBanner';
 import { subscriptionService } from '../services/subscriptionService';
 import { useToast } from '@/shared/components/Toast';
+import { derivePurchasePlan, isPromoOnly } from '../utils/purchasePlan';
 
 interface PricingSectionProps {
   variant: 'landing' | 'full';
@@ -65,18 +67,36 @@ export function PricingSection({ variant, title, subtitle }: PricingSectionProps
     queryKey: ['subscription'],
     queryFn: () => subscriptionService.getSubscriptionStatus(),
   });
+
+  // The user's *effective* access (features, banner):
   const currentPlan = subscription?.plan ?? 'free';
-    // Card state drives the CTA copy. Priority:
+  const accessReason = subscription?.accessReason ?? '';
+
+  // The plan that drives "Current plan" badges + button enablement. Promo
+  // users have effective premium but MUST be able to buy — override to
+  // 'free' for purchase purposes so both paid cards show their buy CTA.
+  const purchaseCurrentPlan = derivePurchasePlan(currentPlan, accessReason);
+
+  // Card state drives the CTA copy and one-time button visibility. Priority:
   //   free         -> no paid access
   //   one_time     -> paid via a one-time order, not a subscription
   //   sub_cancelled -> subscription set to end, still has access until period_end
   //   sub_active   -> active subscription
+  // Promo users are treated as 'free' for purchase so the one-time button
+  // is available and the CTA is enabled.
   const cardState: CardState = (() => {
+    if (isPromoOnly(accessReason)) return 'free';
     if (!subscription || subscription.plan === 'free') return 'free';
     if (subscription.accessType === 'one_time') return 'one_time';
     if (subscription.status === 'cancelled') return 'sub_cancelled';
     return 'sub_active';
   })();
+
+  const isPromo = isPromoOnly(accessReason);
+  const gridRef = useRef<HTMLDivElement>(null);
+  const scrollToPlans = () => {
+    gridRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
 
   const handlePlanSelect = async (plan: PricingPlan) => {
     if (plan.id === 'free') {
@@ -253,7 +273,14 @@ export function PricingSection({ variant, title, subtitle }: PricingSectionProps
           </div>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5 items-stretch">
+        {isPromo && (
+          <PromoAccessBanner plan={currentPlan} onUpgrade={scrollToPlans} />
+        )}
+
+        <div
+          ref={gridRef}
+          className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-5 items-stretch"
+        >
           {PRICING_PLANS.map((plan) => (
             <PricingCard
               key={plan.id}
@@ -263,8 +290,10 @@ export function PricingSection({ variant, title, subtitle }: PricingSectionProps
               onOneTime={() => handleOneTimeSelect(plan)}
               loading={loadingPlan === plan.id}
               oneTimeLoading={loadingOneTime === plan.id}
-              currentPlan={currentPlan}
-              currentBillingCycle={subscription?.billingCycle ?? null}
+              currentPlan={purchaseCurrentPlan}
+              currentBillingCycle={
+                isPromo ? null : subscription?.billingCycle ?? null
+              }
               cardState={cardState}
             />
           ))}

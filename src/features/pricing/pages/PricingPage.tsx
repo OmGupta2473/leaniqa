@@ -62,7 +62,9 @@ export function PricingPage() {
   return (
     <div className="min-h-[100dvh] bg-[#0A0A0B] text-zinc-50">
       <PricingSection variant="full" />
-      {currentSubscription && currentSubscription.plan !== 'free' && (
+      {currentSubscription &&
+        currentSubscription.plan !== 'free' &&
+        currentSubscription.accessReason !== 'promo_active' && (
         <div className="pb-8 text-center text-zinc-500 text-[13px]">
           You&apos;re on the{' '}
           <span className="text-[#D4FF00]">{currentSubscription.plan}</span> plan.
