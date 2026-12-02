@@ -24,11 +24,21 @@ const GYMS_KEY = ['gymOwned'] as const;
  * promo_active IS eligible now (any active premium access grants owner
  * rights). beta_active is intentionally excluded (product decision).
  */
+/**
+ * Allow-list mirrors current_user_has_paid_tier() in the DB. Kept in sync
+ * intentionally — the backend is the real gate; a drift here only changes
+ * which UI is shown and would surface as 'not_subscribed' on submit.
+ *
+ * promo_active is EXPLICITLY excluded: gym-code premium grants premium
+ * FEATURES (parses/history) but NOT owner privileges — otherwise anyone with
+ * a 1-month code could spin up a gym (exploit). beta_active is allowed.
+ *
+ * Fail-closed: a future grant reason not in this set is treated as ineligible.
+ */
 const ELIGIBLE_REASONS = new Set([
   'sub_active',
   'cancelled_but_active',
   'one_time_active',
-  'promo_active',
   'beta_active',
 ]);
 
@@ -125,8 +135,12 @@ export function CreateGymCard() {
     );
   }
 
-  // 4 vs 5 — the paid-tier split
+  // Three ineligible cases share the "state 5" slot:
+  //   eligible         → state 4: opens the create-gym sheet
+  //   promo_active     → state 5a: upsell specific to gym-code premium
+  //   free / expired   → state 5b: generic upgrade-to-subscribe
   const eligible = isEligibleToCreateGym(plan, hasAccess, accessReason);
+  const isPromoOnly = !eligible && accessReason === 'promo_active';
 
   const handleCreated = (gym: { id: string; name: string }) => {
     // Invalidate ALL queries on success so useIsGymOwner (whose cache key we
@@ -158,12 +172,14 @@ export function CreateGymCard() {
           </div>
           <div className="min-w-0 flex-1">
             <div className="text-[clamp(0.9rem,2.3dvh,1.05rem)] font-semibold text-white leading-tight">
-              {eligible ? 'Create your gym' : 'Bring your gym to LeanIQA'}
+              {eligible || isPromoOnly ? 'Create your gym' : 'Bring your gym to LeanIQA'}
             </div>
             <div className="text-[clamp(0.72rem,1.85dvh,0.85rem)] text-zinc-400 leading-snug mt-0.5">
               {eligible
                 ? 'Create a gym, generate codes, and give members a month of premium.'
-                : 'Subscribe to create a gym and invite members.'}
+                : isPromoOnly
+                  ? 'Upgrade to Discipline or Premium to create a gym.'
+                  : 'Subscribe to create a gym and invite members.'}
             </div>
           </div>
         </div>
@@ -180,7 +196,11 @@ export function CreateGymCard() {
           }}
           className="mt-4 w-full h-11 rounded-full bg-[#D4FF00] text-black font-semibold text-[14px] min-h-[44px]"
         >
-          {eligible ? 'Create your gym' : 'Upgrade to create a gym'}
+          {eligible
+            ? 'Create your gym'
+            : isPromoOnly
+              ? 'See plans'
+              : 'Upgrade to create a gym'}
         </button>
       </section>
 
@@ -222,10 +242,12 @@ function CreateGymSheet({
           setError(result.error ?? 'Gym name must be between 1 and 120 characters.');
           return;
         case 'not_subscribed':
-          // Subscription changed while the sheet was open — redirect to upgrade.
+          // Stale state (card said "Create", backend says no) or subscription
+          // changed while the sheet was open. Route to /pricing with copy that
+          // makes the paid-tier requirement clear, matching the state-5a card.
           toast({
             type: 'error',
-            message: 'Upgrade to a paid plan to create a gym.',
+            message: 'Upgrade to Discipline or Premium to create a gym.',
             duration: 4000,
           });
           onClose();

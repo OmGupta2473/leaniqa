@@ -161,10 +161,10 @@ begin
   v_gate := public.current_user_has_paid_tier();
   perform set_config('request.jwt.claims', '', true);
 
-  -- New product rule: promo_active resolves to premium tier and must be
-  -- accepted by the helper (any active premium access grants owner rights).
-  if v_gate is not true then
-    raise exception 'grandfather: helper must ACCEPT promo_active, got %', v_gate;
+  -- Product rule: promo_active resolves to premium tier but does NOT grant
+  -- owner privileges. A gym-code user cannot create gyms or generate codes.
+  if v_gate is not false then
+    raise exception 'grandfather: helper must REJECT promo_active, got %', v_gate;
   end if;
 end $$;
 
@@ -475,44 +475,49 @@ begin
 end $$;
 
 -- ─────────────────────────────────────────────────────────────────────────
--- Test 8e (INVERTED): create_gym as promo_active → success
--- (new product rule: any active premium access grants owner privileges)
+-- Test 8e: create_gym as grandfathered promo_active → not_subscribed
+-- (product rule: a gym-code user cannot own a gym; only real paid/beta
+--  subscribers can — prevents the 1-month-code → spin-up-a-gym exploit)
 -- ─────────────────────────────────────────────────────────────────────────
 do $$
 declare
   v_uid    uuid := '00000000-0000-0000-0000-000000000005';
-  v_gym_id uuid;
   v_gate   boolean;
+  v_err    text;
   v_count  int;
 begin
-  -- helper must accept promo_active under the new rule
+  -- helper must reject promo_active
   perform set_config('request.jwt.claims',
     ('{"sub":"' || v_uid || '","email":"grand@test.local","role":"authenticated"}'),
     true);
   v_gate := public.current_user_has_paid_tier();
   perform set_config('request.jwt.claims', '', true);
-  if v_gate is not true then
-    raise exception 'helper promo_active: expected TRUE, got %', v_gate;
+  if v_gate is not false then
+    raise exception 'helper promo_active: expected FALSE, got %', v_gate;
   end if;
 
-  -- create_gym must succeed
+  -- create_gym must raise not_subscribed
   delete from public.gym_owners where user_id = v_uid;
   delete from public.gyms       where owner_id = v_uid;
 
   perform set_config('request.jwt.claims',
     ('{"sub":"' || v_uid || '","email":"grand@test.local","role":"authenticated"}'),
     true);
-  select gym_id into v_gym_id from public.create_gym('Promo Owner Gym');
+  begin
+    perform public.create_gym('Promo Owner Gym');
+  exception when others then
+    get stacked diagnostics v_err = message_text;
+  end;
   perform set_config('request.jwt.claims', '', true);
 
-  if v_gym_id is null then
-    raise exception 'create_gym promo_active: expected success, got no gym_id';
+  if v_err is distinct from 'not_subscribed' then
+    raise exception 'create_gym promo_active: expected not_subscribed, got %', v_err;
   end if;
 
-  select count(*) into v_count from public.gym_owners
-   where gym_id = v_gym_id and user_id = v_uid and role = 'creator';
-  if v_count <> 1 then
-    raise exception 'create_gym promo_active: gym_owners creator row missing (count=%)', v_count;
+  select count(*) into v_count from public.gyms
+   where owner_id = v_uid;
+  if v_count <> 0 then
+    raise exception 'create_gym promo_active: no gym row should be created (count=%)', v_count;
   end if;
 end $$;
 -- ─────────────────────────────────────────────────────────────────────────
