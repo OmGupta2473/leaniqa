@@ -32,7 +32,10 @@ describe('promoService.redeem', () => {
         ok: true,
         gym_id: 'gym-1',
         gym_name: 'Test Gym',
-        premium_until: '2026-12-05T12:00:00Z',
+        membership_until: '2026-12-05T12:00:00Z',        // was premium_until
+        base_entitlement_end: '2026-11-05T12:00:00Z',     // new: what it stacked on
+        stacked_days: 30,                                  // new
+        stacked_on_source: 'none',                         // new
         share_meal_data: true,
         share_name: true,
       },
@@ -68,7 +71,10 @@ describe('promoService.redeem', () => {
         ok: true,
         gym_id: 'gym-1',
         gym_name: 'Test Gym',
-        premium_until: '2026-12-05T12:00:00Z',
+        membership_until: '2026-12-05T12:00:00Z',        // was premium_until
+        base_entitlement_end: '2026-11-05T12:00:00Z',     // new: what it stacked on
+        stacked_days: 30,                                  // new
+        stacked_on_source: 'none',                         // new
         share_meal_data: false,
         share_name: true,
       },

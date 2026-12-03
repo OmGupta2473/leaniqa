@@ -209,7 +209,11 @@ serve(async (req) => {
       ok: true,
       gym_id: row.gym_id,
       gym_name: row.gym_name,
-      premium_until: row.premium_until,
+      premium_until: row.premium_until,      // legacy — mirrors membership_until
+      membership_until: row.membership_until,
+      base_entitlement_end: row.base_entitlement_end,
+      stacked_days: row.stacked_days,
+      stacked_on_source: row.stacked_on_source,
       share_meal_data: parsed.share_meal_data,
       share_name: row.share_name ?? parsed.share_name,
     });

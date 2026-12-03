@@ -3,9 +3,15 @@ import { supabase } from '@/shared/utils/supabase';
 export interface PromoRedemption {
   gymId: string;
   gymName: string;
-  /** Backend: promo_redemptions.membership_until. Grants membership only,
-   * not paid tier. Do NOT treat as a subscription end date. */
+  /** promo_redemptions.membership_until — final stacked entitlement end. */
   membershipUntil: string;
+  /** The entitlement end the promo stacked onto (paid current_period_end
+   *  or now()). */
+  baseEntitlementEnd: string;
+  /** Promo's own duration in days (from promo_codes.duration_days). */
+  stackedDays: number;
+  /** What the promo stacked onto: 'paid' | 'promo' | 'none'. */
+  stackedOnSource: 'paid' | 'promo' | 'none';
   redeemedAt: string;
   shareMealData: boolean;
   shareName: boolean;
@@ -60,10 +66,10 @@ export const promoService = {
         redemption: {
           gymId: data.gym_id,
           gymName: data.gym_name,
-          // The redeem RPC returns `premium_until` for wire compatibility;
-          // the DB dual-writes premium_until = membership_until during this
-          // release, so the value is identical.
-          membershipUntil: data.premium_until,
+          membershipUntil: data.membership_until,
+          baseEntitlementEnd: data.base_entitlement_end,
+          stackedDays: data.stacked_days,
+          stackedOnSource: data.stacked_on_source,
           redeemedAt: new Date().toISOString(),
           shareMealData: data.share_meal_data === true,
           shareName: data.share_name === true,
@@ -88,11 +94,7 @@ export const promoService = {
     if (!user) return null;
     const { data, error } = await supabase
       .from('promo_redemptions')
-      .select('gym_id, membership_until, share_meal_data, share_name, redeemed_at, consent_granted_at, consent_revoked_at, gyms(name)')
-      // Explicit user filter — the owner_select RLS policy also exposes gym
-      // member rows to owners, so this is the authoritative scoping for the
-      // member-facing card. Without it, an owner-only user would render the
-      // newest member's redemption as if it were their own.
+      .select('gym_id, membership_until, base_entitlement_end, stacked_days, stacked_on_source, share_meal_data, share_name, redeemed_at, consent_granted_at, consent_revoked_at, gyms(name)')
       .eq('user_id', user.id)
       .order('redeemed_at', { ascending: false })
       .limit(1)
@@ -110,6 +112,9 @@ export const promoService = {
       gymId: data.gym_id,
       gymName,
       membershipUntil: data.membership_until,
+      baseEntitlementEnd: data.base_entitlement_end,
+      stackedDays: data.stacked_days,
+      stackedOnSource: data.stacked_on_source as 'paid' | 'promo' | 'none',
       redeemedAt: data.redeemed_at,
       shareMealData: data.share_meal_data,
       shareName: data.share_name,

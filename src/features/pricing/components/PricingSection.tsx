@@ -7,6 +7,7 @@ import { cn } from '@/shared/utils/utils';
 import { PRICING_PLANS, ANNUAL_SAVING_PERCENT, type PricingPlan } from '../plans';
 import { PricingCard, type CardState } from './PricingCard';
 import { PromoAccessBanner } from './PromoAccessBanner';
+import { SubscriptionBreakdownCard } from './SubscriptionBreakdownCard';
 import { subscriptionService } from '../services/subscriptionService';
 import { useToast } from '@/shared/components/Toast';
 import { derivePurchasePlan, isPromoOnly } from '../utils/purchasePlan';
@@ -273,6 +274,7 @@ export function PricingSection({ variant, title, subtitle }: PricingSectionProps
           </div>
         </div>
 
+        <SubscriptionBreakdownCard />
         {isPromo && (
           <PromoAccessBanner plan={currentPlan} onUpgrade={scrollToPlans} />
         )}

@@ -810,6 +810,103 @@ begin
   end if;
 end $$;
 
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 15: additive stacking — paid 10 days + 30-day promo = 40 days
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_uid           uuid := '00000000-0000-0000-0000-000000000401';
+  v_paid_end      timestamptz := now() + interval '10 days';
+  v_row           public.promo_redemptions%rowtype;
+  v_expected_end  timestamptz;
+begin
+  insert into auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at, aud, role)
+    values (v_uid, 'stacking@test.local', '', now(), now(), now(), 'authenticated', 'authenticated');
+  insert into public.profiles (id, email, name, age, gender, height, weight,
+    activity_level, maintenance_kcal, protein_target)
+    values (v_uid, 'stacking@test.local', 'Stacking User', 30, 'male', 175, 75, 'moderate', 2400, 140);
+
+  perform public.provision_subscription(
+    p_user_id := v_uid, p_source := 'manual', p_plan := 'discipline',
+    p_status := 'active', p_access_type := 'subscription',
+    p_current_period_end := v_paid_end
+  );
+
+  -- Ensure the gym has room
+  update public.gyms set max_members = 10 where id = 'aaaa0000-0000-0000-0000-000000000001';
+
+  perform set_config('request.jwt.claims',
+    ('{"sub":"' || v_uid || '","role":"authenticated"}'), true);
+  perform public.redeem_promo_code('TESTCODE1', false, false);
+  perform set_config('request.jwt.claims', '', true);
+
+  select * into v_row from public.promo_redemptions where user_id = v_uid;
+  if not found then
+    raise exception 'stacking: no row created';
+  end if;
+
+  if v_row.stacked_on_source <> 'paid' then
+    raise exception 'stacking: expected source=paid, got %', v_row.stacked_on_source;
+  end if;
+  if v_row.stacked_days <> 30 then
+    raise exception 'stacking: expected 30 days, got %', v_row.stacked_days;
+  end if;
+  if v_row.base_entitlement_end <> v_paid_end then
+    raise exception 'stacking: base_end should match sub current_period_end (expected %, got %)',
+      v_paid_end, v_row.base_entitlement_end;
+  end if;
+
+  v_expected_end := v_paid_end + interval '30 days';
+  if v_row.membership_until <> v_expected_end then
+    raise exception 'stacking: membership_until should be paid_end + 30d (expected %, got %)',
+      v_expected_end, v_row.membership_until;
+  end if;
+
+  -- Paid plan itself must NOT have been modified
+  if (select current_period_end from public.subscriptions where user_id = v_uid) <> v_paid_end then
+    raise exception 'stacking: paid current_period_end must remain unchanged';
+  end if;
+
+  -- History mirror fired
+  if not exists (
+    select 1 from public.promo_redemption_history
+     where user_id = v_uid and archived_reason = 'mirror_on_redeem'
+  ) then
+    raise exception 'stacking: history mirror row missing';
+  end if;
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 16: free user — base = now, source = 'none', duration from code
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_uid uuid := '00000000-0000-0000-0000-000000000402';
+  v_row public.promo_redemptions%rowtype;
+begin
+  insert into auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at, aud, role)
+    values (v_uid, 'free-stack@test.local', '', now(), now(), now(), 'authenticated', 'authenticated');
+  insert into public.profiles (id, email, name, age, gender, height, weight,
+    activity_level, maintenance_kcal, protein_target)
+    values (v_uid, 'free-stack@test.local', 'Free Stack User', 30, 'male', 175, 75, 'moderate', 2400, 140);
+
+  perform set_config('request.jwt.claims',
+    ('{"sub":"' || v_uid || '","role":"authenticated"}'), true);
+  perform public.redeem_promo_code('TESTCODE1', false, false);
+  perform set_config('request.jwt.claims', '', true);
+
+  select * into v_row from public.promo_redemptions where user_id = v_uid;
+  if v_row.stacked_on_source <> 'none' then
+    raise exception 'free stack: expected source=none, got %', v_row.stacked_on_source;
+  end if;
+  if v_row.stacked_days <> 30 then
+    raise exception 'free stack: expected 30 days, got %', v_row.stacked_days;
+  end if;
+  if v_row.membership_until - v_row.redeemed_at < interval '29 days' then
+    raise exception 'free stack: membership_until should be ~30d from redeemed_at';
+  end if;
+end $$;
+
 do $$ begin raise notice 'gym_gating tests passed'; end $$;
 
 rollback;

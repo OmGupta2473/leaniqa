@@ -57,23 +57,25 @@ function RedeemForm() {
 
   const redeemMutation = useMutation({
     mutationFn: () => promoService.redeem(code.trim(), shareMealData, shareMealData),
-    onSuccess: async (result) => {
+    onSuccess: (result) => {
       if (result.ok && result.redemption) {
         haptics.success();
         setCode('');
         setShareMealData(false);
         setError(null);
-        await queryClient.invalidateQueries({ queryKey: QUERY_KEY });
-        await queryClient.invalidateQueries({ queryKey: ['subscription'] });
-        // Replace toast-and-close with a celebratory full-screen success
-        // that mirrors SubscriptionSuccessPage. Query params are less
-        // useful than state because we want gym name + both dates without
-        // an extra round-trip. PromoJoinSuccessPage falls back to
-        // promoService.getRedemption() on reload.
+        // Fire-and-forget invalidations. Do NOT await — navigate now.
+        // The success page renders from the in-memory payload; queries
+        // reconcile in the background.
+        void queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+        void queryClient.invalidateQueries({ queryKey: ['subscription'] });
         navigate('/profile/gym-joined', {
+          replace: true,
           state: {
             gymName: result.redemption.gymName,
             membershipUntil: result.redemption.membershipUntil,
+            baseEntitlementEnd: result.redemption.baseEntitlementEnd,
+            stackedDays: result.redemption.stackedDays,
+            stackedOnSource: result.redemption.stackedOnSource,
             redeemedAt: result.redemption.redeemedAt,
           },
         });

@@ -8,6 +8,9 @@ import { haptics } from '@/shared/utils/haptics';
 interface GymJoinedState {
   gymName: string;
   membershipUntil: string;
+  baseEntitlementEnd: string;
+  stackedDays: number;
+  stackedOnSource: 'paid' | 'promo' | 'none';
   redeemedAt: string;
 }
 
@@ -48,7 +51,8 @@ export function PromoJoinSuccessPage() {
     if (
       fromState?.gymName &&
       fromState.membershipUntil &&
-      fromState.redeemedAt
+      fromState.redeemedAt &&
+      typeof fromState.stackedDays === 'number'
     ) {
       setRedemption(fromState);
       setLoading(false);
@@ -56,7 +60,9 @@ export function PromoJoinSuccessPage() {
       return;
     }
 
-    // Fallback: fetch the redemption (covers refresh, deep-link).
+    // Fallback: fetch the redemption (covers refresh, deep-link). The live
+    // redemption row carries the same fields (base_entitlement_end,
+    // stacked_days, stacked_on_source).
     let cancelled = false;
     promoService.getRedemption().then((r) => {
       if (cancelled) return;
@@ -64,6 +70,9 @@ export function PromoJoinSuccessPage() {
         setRedemption({
           gymName: r.gymName,
           membershipUntil: r.membershipUntil,
+          baseEntitlementEnd: r.baseEntitlementEnd,
+          stackedDays: r.stackedDays,
+          stackedOnSource: r.stackedOnSource,
           redeemedAt: r.redeemedAt,
         });
         haptics.success();
@@ -155,16 +164,27 @@ export function PromoJoinSuccessPage() {
               </li>
             ))}
           </ul>
-          <div className="mt-5 pt-4 border-t border-zinc-800/60 text-[12px] text-zinc-500">
-            Member until{' '}
-            <span className="text-zinc-300">
-              {formatDate(redemption.membershipUntil)}
-            </span>
-            {' · '}
-            Member since{' '}
-            <span className="text-zinc-300">
-              {formatDate(redemption.redeemedAt)}
-            </span>
+          <div className="mt-5 pt-4 border-t border-zinc-800/60 space-y-1.5">
+            {redemption.stackedOnSource === 'paid' && (
+              <div className="text-[12px] text-zinc-400">
+                {redemption.stackedDays} days gym promo added on top of your
+                paid plan ending{' '}
+                <span className="text-zinc-200">
+                  {formatDate(redemption.baseEntitlementEnd)}
+                </span>
+              </div>
+            )}
+            <div className="text-[12px] text-zinc-500">
+              Member until{' '}
+              <span className="text-zinc-200 font-medium">
+                {formatDate(redemption.membershipUntil)}
+              </span>
+              {' · '}
+              Member since{' '}
+              <span className="text-zinc-300">
+                {formatDate(redemption.redeemedAt)}
+              </span>
+            </div>
           </div>
         </motion.div>
 
