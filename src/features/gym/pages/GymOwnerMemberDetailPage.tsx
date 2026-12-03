@@ -8,9 +8,9 @@ import {
   Lock,
 } from 'lucide-react';
 import { gymOwnerService, type GymMember } from '../services/gymOwnerService';
+import { StatusPill } from '../components/console/StatusPill';
 import { useNetworkConnectivity } from '@/shared/hooks/useNetworkConnectivity';
 import { haptics } from '@/shared/utils/haptics';
-import { cn } from '@/shared/utils/utils';
 import {
   springTap,
   transitionFadeSlide,
@@ -94,9 +94,7 @@ if (!gymId || !memberId) {
         <div>
           <h1 className="gym-title">{displayName}</h1>
           <div className="gym-row-pills mt-2">
-            <span className={cn('gym-pill', member.isActive ? 'gym-pill-active' : 'gym-pill-ended')}>
-              {member.isActive ? 'Premium' : 'Ended'}
-            </span>
+            <StatusPill membershipUntil={member.membershipUntil} />
             {member.shareMealData && (
               <span className="gym-pill gym-pill-share">Sharing enabled</span>
             )}
@@ -107,9 +105,7 @@ if (!gymId || !memberId) {
             )}
           </div>
           <p className="gym-caption mt-2">
-            {member.isActive
-              ? `Premium until ${formatDate(member.premiumUntil)}`
-              : `Access ended ${formatDate(member.premiumUntil)}`}
+            Member until {formatDate(member.membershipUntil)}
             {' · '}
             Joined {formatDate(member.redeemedAt)}
           </p>
@@ -218,8 +214,8 @@ function LockedState({ member }: { member: GymMember }) {
     reason === 'no_consent'
       ? 'You can see this member redeemed a code, but meal data is only visible when they enable gym sharing from their Profile.'
       : reason === 'access_ended'
-      ? `This member's gym access ended on ${formatDate(member.premiumUntil)}. Meal data is not available.`
-      : `This member's gym access ended on ${formatDate(member.premiumUntil)} and they have not consented to share meal data.`;
+      ? `This member's gym access ended on ${formatDate(member.membershipUntil)}. Meal data is not available.`
+      : `This member's gym access ended on ${formatDate(member.membershipUntil)} and they have not consented to share meal data.`;
 
   return (
     <motion.div

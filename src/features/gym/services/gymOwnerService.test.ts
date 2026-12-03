@@ -74,3 +74,76 @@ describe('gymOwnerService.getMemberDetail', () => {
     expect(result.data).toBeNull();
   });
 });
+
+describe('gymOwnerService.updateGym', () => {
+  it('T-UG-1: happy path returns id/name/maxMembers', async () => {
+    m.rpc.mockResolvedValue({
+      data: [{ id: 'gym-1', name: 'Iron Temple', max_members: 10 }],
+      error: null,
+    });
+    const result = await gymOwnerService.updateGym('gym-1', 'Iron Temple', 10);
+    expect(m.rpc).toHaveBeenCalledWith('update_gym_settings', {
+      p_gym_id: 'gym-1',
+      p_name: 'Iron Temple',
+      p_max_members: 10,
+    });
+    expect(result.ok).toBe(true);
+    expect(result.data).toEqual({ id: 'gym-1', name: 'Iron Temple', maxMembers: 10 });
+  });
+
+  it('T-UG-2: not_gym_owner error → mapped', async () => {
+    m.rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'not_gym_owner', code: '42501' },
+    });
+    const result = await gymOwnerService.updateGym('gym-1', 'X', 5);
+    expect(result.ok).toBe(false);
+    expect(result.errorCode).toBe('not_gym_owner');
+  });
+
+  it('T-UG-3: capacity_below_current error → mapped', async () => {
+    m.rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'capacity_below_current', code: 'P0001' },
+    });
+    const result = await gymOwnerService.updateGym('gym-1', 'X', 2);
+    expect(result.ok).toBe(false);
+    expect(result.errorCode).toBe('capacity_below_current');
+  });
+
+  it('T-UG-4: invalid_name error → mapped', async () => {
+    m.rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'invalid_name', code: 'P0001' },
+    });
+    const result = await gymOwnerService.updateGym('gym-1', '', 5);
+    expect(result.ok).toBe(false);
+    expect(result.errorCode).toBe('invalid_name');
+  });
+});
+
+describe('gymOwnerService.togglePromoCode', () => {
+  it('T-TC-1: happy path returns id/active', async () => {
+    m.rpc.mockResolvedValue({
+      data: [{ id: 'code-1', active: false }],
+      error: null,
+    });
+    const result = await gymOwnerService.togglePromoCode('code-1', false);
+    expect(m.rpc).toHaveBeenCalledWith('toggle_promo_code', {
+      p_code_id: 'code-1',
+      p_active: false,
+    });
+    expect(result.ok).toBe(true);
+    expect(result.data).toEqual({ id: 'code-1', active: false });
+  });
+
+  it('T-TC-2: not_gym_owner error → mapped', async () => {
+    m.rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'not_gym_owner', code: '42501' },
+    });
+    const result = await gymOwnerService.togglePromoCode('code-1', false);
+    expect(result.ok).toBe(false);
+    expect(result.errorCode).toBe('not_gym_owner');
+  });
+});

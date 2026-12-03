@@ -159,6 +159,107 @@ button.gym-row:focus-visible { outline: 2px solid #D4FF00; outline-offset: 2px; 
 .gym-empty-title { font-size: 15px; font-weight: 600; color: rgba(255,255,255,0.92); line-height: 1.3; }
 .gym-empty-body  { font-size: 13px; font-weight: 400; color: rgba(255,255,255,0.55); line-height: 1.45; max-width: 320px; }
 
+/* ─── Gym Console additions ─── */
+
+.gym-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: rgba(255,255,255,0.04);
+  border: 0.5px solid rgba(255,255,255,0.08);
+}
+.gym-tab {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: transparent;
+  color: rgba(255,255,255,0.55);
+  font-size: 13px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  transition: background 200ms, color 200ms;
+}
+.gym-tab:hover { color: rgba(255,255,255,0.85); }
+.gym-tab:focus-visible { outline: 2px solid #D4FF00; outline-offset: 2px; }
+.gym-tab-active { background: #D4FF00; color: #0A0A0A; }
+
+.gym-console-body { display: flex; flex-direction: column; gap: 14px; }
+
+.gym-kpi-grid { display: grid; grid-template-columns: 1fr; gap: 10px; }
+@media (min-width: 640px) {
+  .gym-kpi-grid { grid-template-columns: repeat(3, 1fr); }
+}
+.gym-kpi {
+  padding: 14px;
+  border-radius: 14px;
+  background: rgba(255,255,255,0.03);
+  border: 0.5px solid rgba(255,255,255,0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.gym-kpi-label { font-size: 11px; font-weight: 600; letter-spacing: 0.08em; text-transform: uppercase; color: rgba(255,255,255,0.45); }
+.gym-kpi-value { font-size: 22px; font-weight: 700; color: rgba(255,255,255,0.92); line-height: 1.2; }
+.gym-kpi-sub   { font-size: 12px; font-weight: 500; color: rgba(255,255,255,0.55); }
+
+.gym-meter {
+  margin-top: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: rgba(255,255,255,0.06);
+  overflow: hidden;
+}
+.gym-meter-fill {
+  height: 100%;
+  border-radius: inherit;
+  background: #D4FF00;
+  transition: width 400ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.gym-search {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(255,255,255,0.04);
+  border: 0.5px solid rgba(255,255,255,0.08);
+}
+
+.gym-filters { display: flex; flex-wrap: wrap; gap: 6px; }
+.gym-filter-pill {
+  min-height: 36px;
+  padding: 6px 12px;
+  border-radius: 9999px;
+  background: rgba(255,255,255,0.04);
+  color: rgba(255,255,255,0.55);
+  border: 0.5px solid rgba(255,255,255,0.08);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 200ms, color 200ms, border-color 200ms;
+}
+.gym-filter-pill:hover { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.85); }
+.gym-filter-pill:focus-visible { outline: 2px solid #D4FF00; outline-offset: 2px; }
+.gym-filter-pill-active {
+  background: rgba(212,255,0,0.13);
+  border-color: rgba(212,255,0,0.30);
+  color: #D4FF00;
+}
+
+.gym-pill-expiring {
+  background: rgba(255,176,32,0.14);
+  border: 0.5px solid rgba(255,176,32,0.30);
+  color: #FFB020;
+}
+
 /* Error state — warn icon well + heading + body + retry (§4). */
 .gym-error { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; }
 .gym-error-icon {

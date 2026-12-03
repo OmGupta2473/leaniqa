@@ -8,6 +8,8 @@ export interface OwnedGym {
   createdAt: string;
   /** 'creator' for the user who created the gym, 'co_owner' for added owners. */
   role: 'creator' | 'co_owner';
+  /** Current member cap (gyms.max_members). */
+  maxMembers: number;
 }
 
 export interface PromoCodeRow {
@@ -26,11 +28,15 @@ export interface GymMember {
   /** null when the member's profile row is missing or name is unset. */
   name: string | null;
   redeemedAt: string;
-  premiumUntil: string;
+  /**
+   * Promo membership end (promo_redemptions.membership_until; falls back to
+   * the legacy premium_until column during rollout).
+   */
+  membershipUntil: string;
   shareMealData: boolean;
   consentGrantedAt: string | null;
   consentRevokedAt: string | null;
-  /** computed at read time: premiumUntil > now */
+  /** computed at read time: membershipUntil > now */
   isActive: boolean;
   /** computed at read time: shareMealData && isActive — the R1 gate */
   hasMealAccess: boolean;
@@ -80,6 +86,9 @@ export type GymOwnerErrorCode =
   | 'already_owner'
   | 'invalid_gym_name'
   | 'email_required'
+  | 'invalid_name'
+  | 'invalid_capacity'
+  | 'capacity_below_current'
   | 'network'
   | 'unknown';
 
@@ -105,6 +114,7 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
     name: string;
     created_at: string;
     role: 'creator' | 'co_owner';
+    max_members: number;
   }>;
   return rows
     .map((r) => ({
@@ -112,6 +122,7 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
       name: r.name,
       createdAt: r.created_at,
       role: r.role === 'creator' ? ('creator' as const) : ('co_owner' as const),
+      maxMembers: r.max_members,
     }))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },
@@ -128,6 +139,30 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
     const row = Array.isArray(data) ? data[0] : data;
     if (!row) return { ok: false, errorCode: 'unknown', error: 'Empty response.' };
     return { ok: true, data: { id: row.gym_id, name: row.gym_name } };
+  },
+
+  /**
+   * Owner-only settings update. Server enforces owner via is_gym_owner and
+   * rejects capacity < current active members. Caller should optimistically
+   * update ['gymOwned'] and roll back on !ok.
+   */
+  async updateGym(
+    gymId: string,
+    name: string,
+    maxMembers: number,
+  ): Promise<GymOwnerResult<{ id: string; name: string; maxMembers: number }>> {
+    const { data, error } = await supabase.rpc('update_gym_settings', {
+      p_gym_id: gymId,
+      p_name: name,
+      p_max_members: maxMembers,
+    });
+    if (error) return mapRpcError(error);
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) return { ok: false, errorCode: 'unknown', error: 'Empty response.' };
+    return {
+      ok: true,
+      data: { id: row.id, name: row.name, maxMembers: row.max_members },
+    };
   },
 
   /** Codes for one owned gym. Owner RLS on promo_codes enforces the gate. */
@@ -169,6 +204,25 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
   },
 
   /**
+   * Owner-only active toggle. Server enforces owner via is_gym_owner on the
+   * code's gym. Caller should optimistically flip ['gymCodes', gymId] and
+   * roll back on !ok.
+   */
+  async togglePromoCode(
+    codeId: string,
+    active: boolean,
+  ): Promise<GymOwnerResult<{ id: string; active: boolean }>> {
+    const { data, error } = await supabase.rpc('toggle_promo_code', {
+      p_code_id: codeId,
+      p_active: active,
+    });
+    if (error) return mapRpcError(error);
+    const row = Array.isArray(data) ? data[0] : data;
+    if (!row) return { ok: false, errorCode: 'unknown', error: 'Empty response.' };
+    return { ok: true, data: { id: row.id, active: row.active } };
+  },
+
+  /**
    * Member list for one owned gym, with display names from profiles.
    * Owner gate + profiles join happen server-side inside the RPC; no
    * profiles SELECT policy is opened to gym owners.
@@ -186,18 +240,20 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
       user_id: string;
       name: string | null;
       redeemed_at: string;
-      premium_until: string;
+      membership_until?: string;
+      premium_until?: string;
       share_meal_data: boolean;
       consent_granted_at: string | null;
       consent_revoked_at: string | null;
     }>;
     return rows.map((r) => {
-      const isActive = new Date(r.premium_until).getTime() > now;
+      const end = r.membership_until ?? r.premium_until ?? '';
+      const isActive = new Date(end).getTime() > now;
       return {
         userId: r.user_id,
         name: r.name,
         redeemedAt: r.redeemed_at,
-        premiumUntil: r.premium_until,
+        membershipUntil: end,
         shareMealData: r.share_meal_data,
         consentGrantedAt: r.consent_granted_at,
         consentRevokedAt: r.consent_revoked_at,
@@ -333,7 +389,8 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
           user_id: string;
           name: string | null;
           redeemed_at: string;
-          premium_until: string;
+          membership_until?: string;
+          premium_until?: string;
           share_meal_data: boolean;
           share_name: boolean;
           consent_granted_at: string | null;
@@ -344,13 +401,14 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
       | null
       | undefined;
     if (!row) return { ok: true, data: null };
+    const end = row.membership_until ?? row.premium_until ?? '';
     return {
       ok: true,
       data: {
         userId: row.user_id,
         name: row.name,
         redeemedAt: row.redeemed_at,
-        premiumUntil: row.premium_until,
+        membershipUntil: end,
         shareMealData: row.share_meal_data,
         consentGrantedAt: row.consent_granted_at,
         consentRevokedAt: row.consent_revoked_at,
@@ -378,6 +436,9 @@ function mapRpcError(error: { message?: string; code?: string }): GymOwnerResult
     'already_owner',
     'invalid_gym_name',
     'email_required',
+    'invalid_name',
+    'invalid_capacity',
+    'capacity_below_current',
   ];
   for (const code of known) {
     if (msg.includes(code)) return { ok: false, errorCode: code, error: friendly(code) };
@@ -399,6 +460,9 @@ function friendly(code: GymOwnerErrorCode): string {
     case 'already_owner': return 'You already own a gym.';
     case 'invalid_gym_name': return 'Gym name must be between 1 and 120 characters.';
     case 'email_required': return 'Link an email to your account to create a gym.';
+    case 'invalid_name': return 'Gym name cannot be empty.';
+    case 'invalid_capacity': return 'Capacity must be at least 1.';
+    case 'capacity_below_current': return 'Capacity cannot be lower than your current active member count.';
     case 'network': return 'Check your connection and try again.';
         case 'member_not_shareable': return 'This member has not consented to share data, or their access has ended.';
     case 'member_not_found': return 'This member is not part of your gym.';
