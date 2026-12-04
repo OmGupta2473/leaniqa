@@ -3,8 +3,10 @@ import { Plus } from 'lucide-react';
 import { KpiCard } from './KpiCard';
 import type { OwnedGym, PromoCodeRow, GymMember } from '../../services/gymOwnerService';
 
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
 export function OverviewPanel({
-  gym,
+  gym: _gym,
   members,
   codes,
   onGenerateCode,
@@ -14,14 +16,23 @@ export function OverviewPanel({
   codes: PromoCodeRow[];
   onGenerateCode: () => void;
 }) {
-  const now = Date.now();
-  const activeMembers = useMemo(
-    () => members.filter((m) => new Date(m.membershipUntil).getTime() > now).length,
-    [members, now],
-  );
   const activeCodes = useMemo(() => codes.filter((c) => c.active).length, [codes]);
-  const capacity = gym.maxMembers > 0 ? gym.maxMembers : 5;
-  const slotsPct = capacity > 0 ? activeMembers / capacity : 0;
+
+  const joinedThisWeek = useMemo(() => {
+    const cutoff = Date.now() - WEEK_MS;
+    return members.filter((m) => new Date(m.redeemedAt).getTime() >= cutoff).length;
+  }, [members]);
+
+  const liveCount = useMemo(
+    () =>
+      codes.filter(
+        (c) =>
+          c.active &&
+          (c.maxRedemptions === null || c.currentRedemptions < c.maxRedemptions),
+      ).length,
+    [codes],
+  );
+  const canGenerate = liveCount < 2;
 
   return (
     <div className="gym-stack">
@@ -37,17 +48,27 @@ export function OverviewPanel({
           sublabel={`${codes.length} total`}
         />
         <KpiCard
-          label="Slots used"
-          value={`${activeMembers} / ${capacity}`}
-          sublabel={`${activeMembers} of ${capacity} slots used`}
-          progress={slotsPct}
+          label="Joined this week"
+          value={joinedThisWeek}
+          sublabel="Last 7 days"
         />
       </div>
 
-      <button type="button" onClick={onGenerateCode} className="gym-primary-btn w-full">
+      <button
+        type="button"
+        onClick={onGenerateCode}
+        disabled={!canGenerate}
+        className="gym-primary-btn w-full"
+      >
         <Plus size={14} strokeWidth={2.5} />
         Generate code
       </button>
+
+      {!canGenerate && (
+        <p className="gym-caption">
+          2 active codes. One must fill up or be turned off before generating another.
+        </p>
+      )}
     </div>
   );
 }

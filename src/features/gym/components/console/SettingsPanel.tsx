@@ -9,18 +9,25 @@ export function SettingsPanel({ gym }: { gym: OwnedGym }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [name, setName] = useState(gym.name);
-  const [capacity, setCapacity] = useState(String(gym.maxMembers));
+  const [capacity, setCapacity] = useState(
+    gym.maxMembers === null ? '' : String(gym.maxMembers),
+  );
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     setName(gym.name);
-    setCapacity(String(gym.maxMembers));
+    setCapacity(gym.maxMembers === null ? '' : String(gym.maxMembers));
     setError(null);
   }, [gym.id, gym.name, gym.maxMembers]);
 
   const mutation = useMutation({
-    mutationFn: ({ name, maxMembers }: { name: string; maxMembers: number }) =>
-      gymOwnerService.updateGym(gym.id, name, maxMembers),
+    mutationFn: ({
+      name,
+      maxMembers,
+    }: {
+      name: string;
+      maxMembers: number | null;
+    }) => gymOwnerService.updateGym(gym.id, name, maxMembers),
     onMutate: async ({ name, maxMembers }) => {
       await queryClient.cancelQueries({ queryKey: ['gymOwned'] });
       const prev = queryClient.getQueryData<OwnedGym[]>(['gymOwned']);
@@ -57,12 +64,15 @@ export function SettingsPanel({ gym }: { gym: OwnedGym }) {
   });
 
   const trimmed = name.trim();
-  const cap = Number(capacity);
+  const capRaw = capacity.trim();
+  const capParsed: number | null = capRaw === '' ? null : Number(capRaw);
+  const capIsValid =
+    capParsed === null || (Number.isInteger(capParsed) && capParsed >= 1);
+
   const canSubmit =
     trimmed.length > 0 &&
     trimmed.length <= 120 &&
-    Number.isInteger(cap) &&
-    cap >= 1 &&
+    capIsValid &&
     !mutation.isPending;
 
   return (
@@ -87,7 +97,7 @@ export function SettingsPanel({ gym }: { gym: OwnedGym }) {
         </div>
         <div>
           <label htmlFor="settings-cap" className="gym-label mb-1 block">
-            Member capacity
+            Max members (optional — leave blank for unlimited)
           </label>
           <input
             id="settings-cap"
@@ -98,11 +108,13 @@ export function SettingsPanel({ gym }: { gym: OwnedGym }) {
               setError(null);
             }}
             min={1}
+            placeholder="Unlimited"
             disabled={mutation.isPending}
-            className="w-full bg-zinc-900/60 border border-zinc-800 rounded-xl px-4 py-3 text-[15px] text-white focus:border-[#D4FF00] outline-none transition-colors min-h-[44px]"
+            className="w-full bg-zinc-900/60 border border-zinc-800 rounded-xl px-4 py-3 text-[15px] text-white placeholder:text-zinc-600 focus:border-[#D4FF00] outline-none transition-colors min-h-[44px]"
           />
           <p className="gym-caption mt-1">
-            Current active members count toward this limit and cannot be exceeded.
+            Leave blank to allow unlimited members. If you set a cap, it cannot
+            be lower than your current active member count.
           </p>
         </div>
         {error && (
@@ -116,7 +128,7 @@ export function SettingsPanel({ gym }: { gym: OwnedGym }) {
         )}
         <button
           type="button"
-          onClick={() => mutation.mutate({ name: trimmed, maxMembers: cap })}
+          onClick={() => mutation.mutate({ name: trimmed, maxMembers: capParsed })}
           disabled={!canSubmit}
           className="gym-primary-btn w-full"
         >

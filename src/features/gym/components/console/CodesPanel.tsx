@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Plus, KeyRound } from 'lucide-react';
 import { useToast } from '@/shared/components/Toast';
 import { haptics } from '@/shared/utils/haptics';
@@ -24,6 +24,17 @@ export function CodesPanel({
 }) {
   const { toast } = useToast();
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  const liveCount = useMemo(
+    () =>
+      codes.filter(
+        (c) =>
+          c.active &&
+          (c.maxRedemptions === null || c.currentRedemptions < c.maxRedemptions),
+      ).length,
+    [codes],
+  );
+  const canGenerate = liveCount < 2;
 
   const handleCopy = useCallback(
     (code: string) => {
@@ -78,11 +89,21 @@ export function CodesPanel({
     <div className="gym-stack">
       <div className="flex items-center justify-between">
         <div className="gym-label">Codes</div>
-        <button type="button" onClick={onGenerate} className="gym-primary-btn">
+        <button
+          type="button"
+          onClick={onGenerate}
+          disabled={!canGenerate}
+          className="gym-primary-btn"
+        >
           <Plus size={14} strokeWidth={2.5} />
           New code
         </button>
       </div>
+      {!canGenerate && (
+        <p className="gym-caption">
+          2 active codes. One must fill up or be turned off before generating another.
+        </p>
+      )}
       <div className="gym-glass">
         {codes.map((c) => (
           <CodeCard

@@ -8,8 +8,8 @@ export interface OwnedGym {
   createdAt: string;
   /** 'creator' for the user who created the gym, 'co_owner' for added owners. */
   role: 'creator' | 'co_owner';
-  /** Current member cap (gyms.max_members). */
-  maxMembers: number;
+  /** Current member cap (gyms.max_members); null means unlimited. */
+  maxMembers: number | null;
 }
 
 export interface PromoCodeRow {
@@ -68,6 +68,10 @@ export interface MemberWeeklyReportRow {
   avgCalories: number;
   totalProteinG: number;
   avgProteinG: number;
+  totalCarbsG: number;
+  avgCarbsG: number;
+  totalFatG: number;
+  avgFatG: number;
   weeklyScore: number;
   confidence: string;
 }
@@ -89,6 +93,7 @@ export type GymOwnerErrorCode =
   | 'invalid_name'
   | 'invalid_capacity'
   | 'capacity_below_current'
+  | 'max_active_codes'
   | 'network'
   | 'unknown';
 
@@ -114,7 +119,7 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
     name: string;
     created_at: string;
     role: 'creator' | 'co_owner';
-    max_members: number;
+    max_members: number | null;
   }>;
   return rows
     .map((r) => ({
@@ -149,8 +154,8 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
   async updateGym(
     gymId: string,
     name: string,
-    maxMembers: number,
-  ): Promise<GymOwnerResult<{ id: string; name: string; maxMembers: number }>> {
+    maxMembers: number | null,
+  ): Promise<GymOwnerResult<{ id: string; name: string; maxMembers: number | null }>> {
     const { data, error } = await supabase.rpc('update_gym_settings', {
       p_gym_id: gymId,
       p_name: name,
@@ -339,9 +344,15 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
       avg_calories: number | string;
       total_protein_g: number | string;
       avg_protein_g: number | string;
+      total_carbs_g?: number | string | null;
+      avg_carbs_g?: number | string | null;
+      total_fat_g?: number | string | null;
+      avg_fat_g?: number | string | null;
       weekly_score: number;
       confidence: string;
     }>;
+    const num = (v: number | string | null | undefined): number =>
+      v == null ? 0 : Number(v);
     return {
       ok: true,
       data: rows.map((r) => ({
@@ -353,6 +364,10 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
         avgCalories: Number(r.avg_calories),
         totalProteinG: Number(r.total_protein_g),
         avgProteinG: Number(r.avg_protein_g),
+        totalCarbsG: num(r.total_carbs_g),
+        avgCarbsG: num(r.avg_carbs_g),
+        totalFatG: num(r.total_fat_g),
+        avgFatG: num(r.avg_fat_g),
         weeklyScore: r.weekly_score,
         confidence: r.confidence,
       })),
@@ -439,6 +454,7 @@ function mapRpcError(error: { message?: string; code?: string }): GymOwnerResult
     'invalid_name',
     'invalid_capacity',
     'capacity_below_current',
+    'max_active_codes',
   ];
   for (const code of known) {
     if (msg.includes(code)) return { ok: false, errorCode: code, error: friendly(code) };
@@ -463,6 +479,7 @@ function friendly(code: GymOwnerErrorCode): string {
     case 'invalid_name': return 'Gym name cannot be empty.';
     case 'invalid_capacity': return 'Capacity must be at least 1.';
     case 'capacity_below_current': return 'Capacity cannot be lower than your current active member count.';
+    case 'max_active_codes': return 'You already have 2 active codes. One must fill up or be turned off before generating another.';
     case 'network': return 'Check your connection and try again.';
         case 'member_not_shareable': return 'This member has not consented to share data, or their access has ended.';
     case 'member_not_found': return 'This member is not part of your gym.';

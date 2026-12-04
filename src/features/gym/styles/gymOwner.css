@@ -260,6 +260,54 @@ button.gym-row:focus-visible { outline: 2px solid #D4FF00; outline-offset: 2px; 
   color: #FFB020;
 }
 
+/* Code state: full (active but exhausted) — same amber family as expiring. */
+.gym-pill-full {
+  background: rgba(255,176,32,0.14);
+  border: 0.5px solid rgba(255,176,32,0.30);
+  color: #FFB020;
+}
+
+/* Macro balance stacked bar + legend. */
+.gym-macro-bar {
+  display: flex;
+  width: 100%;
+  height: 12px;
+  border-radius: 9999px;
+  overflow: hidden;
+  background: rgba(255,255,255,0.06);
+}
+.gym-macro-bar-segment {
+  height: 100%;
+}
+.gym-macro-legend {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+.gym-macro-legend-item {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gym-macro-legend-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(255,255,255,0.45);
+}
+.gym-macro-legend-value {
+  font-size: 15px;
+  font-weight: 700;
+  color: rgba(255,255,255,0.92);
+}
+.gym-macro-legend-sub {
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255,255,255,0.55);
+}
+
 /* Error state — warn icon well + heading + body + retry (§4). */
 .gym-error { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; }
 .gym-error-icon {

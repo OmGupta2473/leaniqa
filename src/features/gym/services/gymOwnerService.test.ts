@@ -122,6 +122,19 @@ describe('gymOwnerService.updateGym', () => {
   });
 });
 
+describe('gymOwnerService.generatePromoCode — max_active_codes', () => {
+  it('T-GC-1: max_active_codes error → mapped', async () => {
+    m.rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'max_active_codes', code: 'P0001' },
+    });
+    const result = await gymOwnerService.generatePromoCode('gym-1');
+    expect(result.ok).toBe(false);
+    expect(result.errorCode).toBe('max_active_codes');
+    expect(result.error).toMatch(/2 active codes/);
+  });
+});
+
 describe('gymOwnerService.togglePromoCode', () => {
   it('T-TC-1: happy path returns id/active', async () => {
     m.rpc.mockResolvedValue({

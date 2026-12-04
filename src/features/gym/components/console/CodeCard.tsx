@@ -4,6 +4,27 @@ import { useToast } from '@/shared/components/Toast';
 import { haptics } from '@/shared/utils/haptics';
 import { gymOwnerService, type PromoCodeRow } from '../../services/gymOwnerService';
 
+type CodeState = 'live' | 'full' | 'inactive';
+
+function deriveState(code: PromoCodeRow): CodeState {
+  if (!code.active) return 'inactive';
+  const isFull =
+    code.maxRedemptions !== null && code.currentRedemptions >= code.maxRedemptions;
+  return isFull ? 'full' : 'live';
+}
+
+const STATE_LABEL: Record<CodeState, string> = {
+  live: 'Live',
+  full: 'Full',
+  inactive: 'Inactive',
+};
+
+const STATE_CLASS: Record<CodeState, string> = {
+  live: 'gym-pill gym-pill-active',
+  full: 'gym-pill gym-pill-full',
+  inactive: 'gym-pill gym-pill-ended',
+};
+
 export function CodeCard({
   code,
   gymId,
@@ -50,8 +71,7 @@ export function CodeCard({
     },
   });
 
-  const exhausted =
-    code.maxRedemptions !== null && code.currentRedemptions >= code.maxRedemptions;
+  const state = deriveState(code);
   const capacityPct =
     code.maxRedemptions && code.maxRedemptions > 0
       ? Math.min(1, code.currentRedemptions / code.maxRedemptions)
@@ -62,13 +82,7 @@ export function CodeCard({
       <div className="gym-row-main">
         <div className="gym-row-title gym-mono">{code.code}</div>
         <div className="gym-row-pills">
-          <span
-            className={
-              code.active && !exhausted ? 'gym-pill gym-pill-active' : 'gym-pill gym-pill-ended'
-            }
-          >
-            {!code.active ? 'Inactive' : exhausted ? 'Exhausted' : 'Active'}
-          </span>
+          <span className={STATE_CLASS[state]}>{STATE_LABEL[state]}</span>
           <span className="gym-pill gym-pill-ended">{code.durationDays}d</span>
         </div>
         <div className="gym-meter mt-2" aria-hidden="true">

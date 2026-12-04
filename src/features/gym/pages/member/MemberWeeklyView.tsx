@@ -8,9 +8,12 @@ import {
   Calendar,
   Activity,
   Target,
+  Zap,
+  Droplet,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { gymOwnerService, type GymMember, type MemberWeeklyReportRow } from '../../services/gymOwnerService';
+import { computeMacroBalance } from '../../utils/macroBalance';
 import {
   getKolkataDateString,
 } from '@/shared/utils/timezone';
@@ -166,7 +169,7 @@ export function MemberWeeklyView({ gymId, member }: MemberWeeklyViewProps) {
             </div>
           </motion.div>
 
-          {/* Quick Stats Grid */}
+          {/* Quick Stats Grid — all four macros */}
           <motion.div
             initial={{ opacity: 0, y: 12 }}
             animate={{ opacity: 1, y: 0 }}
@@ -181,11 +184,82 @@ export function MemberWeeklyView({ gymId, member }: MemberWeeklyViewProps) {
             />
             <StatCard
               label="Avg Protein"
-              value={report.avgProteinG.toFixed(1)}
+              value={(report.avgProteinG ?? 0).toFixed(1)}
               unit="g"
               icon={<Target size={16} className="text-[#378ADD]" />}
             />
+            <StatCard
+              label="Avg Carbs"
+              value={(report.avgCarbsG ?? 0).toFixed(1)}
+              unit="g"
+              icon={<Zap size={16} className="text-[#D4FF00]" />}
+            />
+            <StatCard
+              label="Avg Fat"
+              value={(report.avgFatG ?? 0).toFixed(1)}
+              unit="g"
+              icon={<Droplet size={16} className="text-[#FFB020]" />}
+            />
           </motion.div>
+
+          {/* Macro balance — share of calories */}
+          {(() => {
+            const balance = computeMacroBalance(
+              report.avgProteinG ?? 0,
+              report.avgCarbsG ?? 0,
+              report.avgFatG ?? 0,
+            );
+            if (!balance) return null;
+            return (
+              <motion.div
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, ease: [0.16, 1, 0.3, 1], delay: 0.15 }}
+                className="rounded-[20px] bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)] p-4"
+              >
+                <div className="gym-label mb-3">
+                  Macro balance — Share of calories from protein · carbs · fat
+                </div>
+                <div className="gym-macro-bar" aria-hidden="true">
+                  <div
+                    className="gym-macro-bar-segment"
+                    style={{ width: `${balance.proteinPct}%`, background: '#378ADD' }}
+                  />
+                  <div
+                    className="gym-macro-bar-segment"
+                    style={{ width: `${balance.carbsPct}%`, background: '#D4FF00' }}
+                  />
+                  <div
+                    className="gym-macro-bar-segment"
+                    style={{ width: `${balance.fatPct}%`, background: '#FFB020' }}
+                  />
+                </div>
+                <div className="gym-macro-legend">
+                  <div className="gym-macro-legend-item">
+                    <span className="gym-macro-legend-label">Protein</span>
+                    <span className="gym-macro-legend-value">{balance.proteinPct}%</span>
+                    <span className="gym-macro-legend-sub">
+                      {(report.avgProteinG ?? 0).toFixed(0)} g
+                    </span>
+                  </div>
+                  <div className="gym-macro-legend-item">
+                    <span className="gym-macro-legend-label">Carbs</span>
+                    <span className="gym-macro-legend-value">{balance.carbsPct}%</span>
+                    <span className="gym-macro-legend-sub">
+                      {(report.avgCarbsG ?? 0).toFixed(0)} g
+                    </span>
+                  </div>
+                  <div className="gym-macro-legend-item">
+                    <span className="gym-macro-legend-label">Fat</span>
+                    <span className="gym-macro-legend-value">{balance.fatPct}%</span>
+                    <span className="gym-macro-legend-sub">
+                      {(report.avgFatG ?? 0).toFixed(0)} g
+                    </span>
+                  </div>
+                </div>
+              </motion.div>
+            );
+          })()}
 
           {/* Placeholder */}
           <motion.div
