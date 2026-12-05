@@ -31,6 +31,11 @@ import {
   makeAmbiguousTermSet,
   type AmbiguityCheckItem,
 } from './ambiguitySignal.ts';
+import {
+  applyVariantDelta,
+  pickVariant,
+  type FoodVariantRow,
+} from './foodVariants.ts';
 
 // =============================================================================
 // Types
@@ -190,6 +195,14 @@ export interface ResolvedItem {
   assumed_state?: WeightBasis | null;
   /** 2026-11-22 — user-facing explanation. Null = suppress message. */
   basis_assumption?: string | null;
+  /** 2026-12-04 — variant applied to this item (e.g. 'with_oil', 'no_oil'). */
+  variant_slug?: string | null;
+  /** 2026-12-04 — human label for the applied variant. */
+  variant_label?: string | null;
+  /** 2026-12-04 — oil mass (g) implied by the variant (null if not applicable). */
+  oil_grams?: number | null;
+  /** 2026-12-04 — user-facing "Assumed: ..." string from the variant. */
+  assumption_text?: string | null;
 }
 
 export interface UnresolvedItem {
@@ -242,8 +255,10 @@ export interface ResolverResult {
   was_ambiguous: boolean;
   /** Phase 6.7 — min(kb_confidence) across items. 0 for empty meals. */
   kb_confidence: number;
-  /** Phase 6.7 — always false in v2; AI fallback is disabled this phase. */
-  ai_used: false;
+  /** 2026-12-04 — false for KB-only resolution; true when AI supplied
+   *  food names for a second-pass re-resolve. Macros always come from
+   *  the KB regardless of this flag. */
+  ai_used: boolean;
 }
 
 export interface ResolverConfig {
@@ -282,6 +297,9 @@ export interface ResolverDb {
   getFoodPortions(foodId: number): Promise<FoodPortionRow[]>;
   /** Phase 6.7 — NEW. Returns all terms from food_ambiguous_terms. */
   getAllAmbiguousTerms(): Promise<string[]>;
+  /** 2026-12-04 — optional. Returns variant rows for a food. Test fakes may
+   *  omit; the resolver treats a missing implementation as "no variants". */
+  getFoodVariants?(foodId: number): Promise<FoodVariantRow[]>;
 }
 
 // =============================================================================
@@ -1056,6 +1074,55 @@ async function buildResolvedItem(
   const effectiveConfidence = stateMismatch ? Math.min(confidence, 0.5) : confidence;
   const effectiveKbConfidence = stateMismatch ? Math.min(kbConfidence, 0.5) : kbConfidence;
 
+  // 2026-12-04 — variant application (optional; skipped when db has no
+  // getFoodVariants or the food has no variants).
+  let variantSlug: string | null = null;
+  let variantLabel: string | null = null;
+  let variantOilGrams: number | null = null;
+  let variantAssumption: string | null = null;
+  let variantKcalDelta = 0;
+  let variantProteinDelta = 0;
+  let variantFatDelta = 0;
+  let variantCarbsDelta = 0;
+  let variantFiberDelta = 0;
+  if (db.getFoodVariants) {
+    try {
+      const variants = await db.getFoodVariants(food.id);
+      if (variants.length > 0) {
+        // Requested slug comes from user oil context when unambiguous.
+        let requestedSlug: string | null = null;
+        if (oilContext.userExcluded) requestedSlug = 'no_oil';
+        else if (oilContext.userIncluded) requestedSlug = 'with_oil';
+        const chosen = pickVariant(variants, requestedSlug);
+        if (chosen) {
+          const applied = applyVariantDelta(chosen, grams);
+          if (applied) {
+            variantSlug = applied.variant_slug;
+            variantLabel = applied.variant_label;
+            variantOilGrams = applied.oil_grams;
+            variantAssumption = applied.assumption_text;
+            variantKcalDelta = applied.kcal_delta_applied;
+            variantProteinDelta = applied.protein_delta_applied;
+            variantFatDelta = applied.fat_delta_applied;
+            variantCarbsDelta = applied.carbs_delta_applied;
+            variantFiberDelta = applied.fiber_delta_applied;
+          }
+        }
+      }
+    } catch (err) {
+      console.error(
+        '[foodResolverV2] getFoodVariants failed:',
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  }
+
+  const finalKcal = Math.max(0, Math.round(food.kcal_per_100g * scale) + variantKcalDelta);
+  const finalProtein = Math.max(0, Math.round(food.protein_per_100g * scale * 10) / 10 + variantProteinDelta);
+  const finalFat = Math.max(0, Math.round(food.fat_per_100g * scale * 10) / 10 + variantFatDelta);
+  const finalCarbs = Math.max(0, Math.round(food.carbs_per_100g * scale * 10) / 10 + variantCarbsDelta);
+  const finalFiber = Math.max(0, Math.round(food.fiber_per_100g * scale * 10) / 10 + variantFiberDelta);
+
   return {
     raw_text: parsed.raw_text,
     input_term: parsed.food_name,
@@ -1065,11 +1132,11 @@ async function buildResolvedItem(
     quantity: parsed.quantity,
     unit: parsed.unit,
     grams: Math.round(grams),
-    kcal: Math.round(food.kcal_per_100g * scale),
-    protein: Math.round(food.protein_per_100g * scale * 10) / 10,
-    fat: Math.round(food.fat_per_100g * scale * 10) / 10,
-    carbs: Math.round(food.carbs_per_100g * scale * 10) / 10,
-    fiber: Math.round(food.fiber_per_100g * scale * 10) / 10,
+    kcal: finalKcal,
+    protein: Math.round(finalProtein * 10) / 10,
+    fat: Math.round(finalFat * 10) / 10,
+    carbs: Math.round(finalCarbs * 10) / 10,
+    fiber: Math.round(finalFiber * 10) / 10,
     weight_basis: weightBasis,
     user_stated_state: userStatedState,
     assumed_state: assumedState,
@@ -1079,11 +1146,15 @@ async function buildResolvedItem(
     layer,
     resolution_type: 'matched',
     requires_confirmation: requiresConfirmation || stateMismatch,
-    oil_included: food.oil_included,
+    oil_included: food.oil_included || variantOilGrams != null,
     oil_status: oilStatus.status,
     oil_review_needed: oilStatus.reviewNeeded,
     was_ambiguous: stateMismatch,
     kb_confidence: effectiveKbConfidence,
+    variant_slug: variantSlug,
+    variant_label: variantLabel,
+    oil_grams: variantOilGrams,
+    assumption_text: variantAssumption,
   };
 }
 
@@ -1328,6 +1399,12 @@ async function applySelections(
       oil_review_needed: item.oil_review_needed,
       was_ambiguous: false,
       kb_confidence: 1.0,
+      // 2026-12-04 — preserve variant fields from the pre-selection item
+      // (they are not recomputed on selection change).
+      variant_slug: item.variant_slug,
+      variant_label: item.variant_label,
+      oil_grams: item.oil_grams,
+      assumption_text: item.assumption_text,
     });
   }
   return out;
@@ -1445,6 +1522,11 @@ async function revalidateItems(
       fiber: Math.round(live.fiber_per_100g * scale * 10) / 10,
       was_ambiguous: item.was_ambiguous ?? false,
       kb_confidence: item.kb_confidence ?? item.confidence,
+      // 2026-12-04 — pass through optional variant fields on cache reuse.
+      variant_slug: item.variant_slug,
+      variant_label: item.variant_label,
+      oil_grams: item.oil_grams,
+      assumption_text: item.assumption_text,
     };
   });
   return { items, legacyOilTerms };
@@ -1803,13 +1885,58 @@ async function finalize(input: FinalizeInput): Promise<ResolverResult> {
     input.unresolved,
   );
   const items = qualifierResult.items;
+
+  // 2026-12-04 — piece-range sanity check. Fires only for items where
+  // (a) the resolved unit is 'piece', (b) a food_portions row has explicit
+  // piece_grams_min/max bounds, and (c) the derived per-piece weight
+  // (grams / quantity) falls outside those bounds. Blocking a memory write
+  // is intentional: an implausible piece weight means the user must confirm.
+  const pieceRangeAssumptions: string[] = [];
+  if (input.db.getFoodPortions) {
+    const pieceTypedItems = items.filter(
+      (it) => it.unit === 'piece' && it.quantity > 0 && it.food_id != null,
+    );
+    for (const item of pieceTypedItems) {
+      try {
+        const rows = await input.db.getFoodPortions(item.food_id as number);
+        const pieceRow = rows.find((r) => r.unit === 'piece');
+        if (
+          pieceRow?.piece_grams_min != null &&
+          pieceRow?.piece_grams_max != null
+        ) {
+          const derived = item.grams / item.quantity;
+          if (
+            derived < Number(pieceRow.piece_grams_min) ||
+            derived > Number(pieceRow.piece_grams_max)
+          ) {
+            item.requires_confirmation = true;
+            item.was_ambiguous = true;
+            item.kb_confidence = Math.min(item.kb_confidence, 0.5);
+            pieceRangeAssumptions.push(
+              `${item.canonical_name}: per-piece weight of ${derived.toFixed(1)}g is outside the typical ` +
+                `${pieceRow.piece_grams_min}–${pieceRow.piece_grams_max}g range — please confirm.`,
+            );
+          }
+        }
+      } catch {
+        // Silent: piece-range check must not fail a resolve.
+      }
+    }
+  }
+
   const totals = aggregate(items);
   // 2026-11-22 — basis_assumption is computed in buildResolvedItem (which
   // has the matched entity's preparation_state). Null = no message.
   const assumptions = items
     .map((item) => item.basis_assumption)
     .filter((a): a is string => typeof a === 'string' && a.length > 0);
+  // 2026-12-04 — variant assumption_text (oil/no-oil/ghee) prepended when
+  // present. Null for legacy items, so existing strings stay unchanged.
+  for (const item of items) {
+    if (item.assumption_text) assumptions.push(item.assumption_text);
+  }
   assumptions.push(...(input.additionalAssumptions ?? []));
+  assumptions.push(...pieceRangeAssumptions);
   if (qualifierResult.assumption) assumptions.push(qualifierResult.assumption);
   for (const item of items) {
     if (item.quantity_source === 'default_assumption') {

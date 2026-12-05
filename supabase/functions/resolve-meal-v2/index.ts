@@ -42,6 +42,8 @@ import {
   type MemoryWrite,
 } from "../_shared/foodResolverV2.ts";
 import type { FoodPortionRow } from "../_shared/portionLookup.ts";
+import type { FoodVariantRow } from "../_shared/foodVariants.ts";
+import { aiNameOnlyResolve } from "../_shared/aiNameOnlyResolver.ts";
 
 // =============================================================================
 // CORS + JSON helpers
@@ -277,6 +279,38 @@ class SupabaseResolverDbV2 implements ResolverDb {
     if (error) return [];
     return (data ?? []).map((r: { term: string }) => r.term);
   }
+
+  // ---------------------------------------------------------------------------
+  // 2026-12-04 — optional variant lookup
+  // ---------------------------------------------------------------------------
+  async getFoodVariants(foodId: number): Promise<FoodVariantRow[]> {
+    const { data, error } = await this.supabase
+      .from("food_variants")
+      .select(
+        "id, base_food_id, variant_slug, display_label, portion_grams, " +
+          "kcal_delta, protein_delta, fat_delta, carbs_delta, fiber_delta, " +
+          "oil_grams, assumption_text, is_default, review_status",
+      )
+      .eq("base_food_id", foodId);
+    if (error || !data) return [];
+    return data.map((r: Record<string, unknown>) => ({
+      id: Number(r.id),
+      base_food_id: Number(r.base_food_id),
+      variant_slug: String(r.variant_slug),
+      display_label: String(r.display_label),
+      portion_grams: Number(r.portion_grams),
+      kcal_delta: Number(r.kcal_delta),
+      protein_delta: Number(r.protein_delta),
+      fat_delta: Number(r.fat_delta),
+      carbs_delta: Number(r.carbs_delta),
+      fiber_delta: Number(r.fiber_delta),
+      oil_grams: r.oil_grams != null ? Number(r.oil_grams) : null,
+      assumption_text:
+        typeof r.assumption_text === "string" ? r.assumption_text : null,
+      is_default: Boolean(r.is_default),
+      review_status: String(r.review_status),
+    }));
+  }
 }
 
 // =============================================================================
@@ -389,6 +423,87 @@ serve(async (req) => {
     );
   }
 
+  // ---- 3b. AI name-only fallback (KB is still the macro source) ---------
+  let aiUsed = false;
+  if (result.unresolved_items.length > 0) {
+    const aiParsed = await aiNameOnlyResolve(
+      result.unresolved_items,
+      body.mealType,
+      { apiKey: Deno.env.get("GEMINI_API_KEY") },
+    );
+    if (aiParsed.length > 0) {
+      try {
+        // Re-enter the resolver with the AI names as seeded items. Memory
+        // write is disabled for this pass so we don't overwrite the first
+        // pass's meal-memory entry with a partial meal.
+        const second = await resolve(
+          {
+            userId: user.id,
+            rawText: body.text,
+            normalizedText: normalizeInput(body.text),
+            mealType: body.mealType,
+            seededItems: aiParsed,
+          },
+          db,
+          { ...config, memoryWriteEnabled: false },
+        );
+        if (second.items.length > 0) {
+          // Merge: append AI-resolved items to KB-resolved items.
+          const mergedItems = [...result.items, ...second.items];
+          const mergedAssumptions = Array.from(
+            new Set([
+              ...(result.assumptions ?? []),
+              ...(second.assumptions ?? []),
+            ]),
+          );
+          const totalKcal =
+            result.totals.kcal + second.totals.kcal;
+          const totalProtein =
+            Math.round((result.totals.protein + second.totals.protein) * 10) / 10;
+          const totalFat =
+            Math.round((result.totals.fat + second.totals.fat) * 10) / 10;
+          const totalCarbs =
+            Math.round((result.totals.carbs + second.totals.carbs) * 10) / 10;
+          const totalFiber =
+            Math.round((result.totals.fiber + second.totals.fiber) * 10) / 10;
+          const minKbConf =
+            mergedItems.length > 0
+              ? Math.min(...mergedItems.map((i) => i.kb_confidence))
+              : 0;
+          result = {
+            ...result,
+            items: mergedItems,
+            unresolved_items: second.unresolved_items,
+            ...(mergedAssumptions.length > 0
+              ? { assumptions: mergedAssumptions }
+              : {}),
+            totals: {
+              kcal: totalKcal,
+              protein: totalProtein,
+              fat: totalFat,
+              carbs: totalCarbs,
+              fiber: totalFiber,
+            },
+            needs_confirmation:
+              result.needs_confirmation || second.needs_confirmation,
+            was_ambiguous: result.was_ambiguous || second.was_ambiguous,
+            kb_confidence: minKbConf,
+            ai_used: true,
+          };
+          aiUsed = true;
+        }
+      } catch (err) {
+        console.error(JSON.stringify({
+          level: "error",
+          stage: "resolve-meal-v2",
+          event: "ai_fallback_failed",
+          request_id: requestId,
+          message: err instanceof Error ? err.message : String(err),
+        }));
+      }
+    }
+  }
+
   // ---- 4. Log -------------------------------------------------------------
   try {
     await supabase.from("meal_resolution_log").insert({
@@ -396,7 +511,7 @@ serve(async (req) => {
       normalized_text: normalizeInput(body.text),
       result,
       layers_used: result.layers_used,
-      ai_fallback: false,
+      ai_fallback: aiUsed,
       overall_confidence: result.meal_confidence,
       resolution_ms: Date.now() - startedAt,
     });
@@ -413,6 +528,7 @@ serve(async (req) => {
   return jsonResponse(
     {
       ...result,
+      ai_used: aiUsed,
       source: "v2_kb_primary",
       request_id: requestId,
     },

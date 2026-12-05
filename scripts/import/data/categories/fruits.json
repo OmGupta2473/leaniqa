@@ -1,0 +1,77 @@
+{
+  "category": "fruit",
+  "items": [
+    {
+      "canonical_name": "banana",
+      "display_name": "Banana, ripe",
+      "category": "fruit",
+      "state": null,
+      "per100g": { "kcal": 89, "p": 1.1, "c": 22.8, "f": 0.3, "fb": 2.6 },
+      "source": "IFCT_2017",
+      "review_status": "verified",
+      "aliases": ["kela", "banana ripe", "medium banana"],
+      "portions": [
+        { "unit": "piece", "grams": 105, "is_default": true, "piece_grams_min": 90, "piece_grams_max": 130 },
+        { "unit": "katori", "grams": 150 }
+      ],
+      "variants": []
+    },
+    {
+      "canonical_name": "apple",
+      "display_name": "Apple, medium",
+      "category": "fruit",
+      "state": null,
+      "per100g": { "kcal": 59, "p": 0.3, "c": 14, "f": 0.2, "fb": 2.4 },
+      "source": "IFCT_2017",
+      "review_status": "verified",
+      "aliases": ["seb", "apple medium"],
+      "portions": [
+        { "unit": "piece", "grams": 180, "is_default": true, "piece_grams_min": 130, "piece_grams_max": 220 },
+        { "unit": "katori", "grams": 150 }
+      ],
+      "variants": []
+    },
+    {
+      "canonical_name": "grapes",
+      "display_name": "Grapes, seedless",
+      "category": "fruit",
+      "state": null,
+      "per100g": { "kcal": 69, "p": 0.7, "c": 18.1, "f": 0.2, "fb": 0.9 },
+      "source": "IFCT_2017",
+      "review_status": "verified",
+      "aliases": ["angoor"],
+      "portions": [
+        { "unit": "katori", "grams": 150, "is_default": true }
+      ],
+      "variants": []
+    },
+    {
+      "canonical_name": "papaya",
+      "display_name": "Papaya, ripe",
+      "category": "fruit",
+      "state": null,
+      "per100g": { "kcal": 43, "p": 0.5, "c": 10.8, "f": 0.3, "fb": 1.7 },
+      "source": "IFCT_2017",
+      "review_status": "verified",
+      "aliases": ["papita"],
+      "portions": [
+        { "unit": "katori", "grams": 150, "is_default": true }
+      ],
+      "variants": []
+    },
+    {
+      "canonical_name": "mango",
+      "display_name": "Mango, ripe",
+      "category": "fruit",
+      "state": null,
+      "per100g": { "kcal": 60, "p": 0.8, "c": 15, "f": 0.4, "fb": 1.6 },
+      "source": "IFCT_2017",
+      "review_status": "verified",
+      "aliases": ["aam"],
+      "portions": [
+        { "unit": "piece", "grams": 200, "is_default": true, "piece_grams_min": 150, "piece_grams_max": 280 }
+      ],
+      "variants": []
+    }
+  ]
+}

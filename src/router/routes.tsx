@@ -16,6 +16,7 @@ import { PageSkeleton } from '@/shared/components/PageSkeleton';
 
 const DashboardPage = lazy(() => import('@/features/dashboard/pages/DashboardPage').then(module => ({ default: module.DashboardPage })));
 const MealLoggerPage = lazy(() => import('@/features/nutrition/pages/MealLoggerPage').then(module => ({ default: module.MealLoggerPage })));
+const PhotoMealPage = lazy(() => import('@/features/nutrition/pages/PhotoMealPage').then(module => ({ default: module.PhotoMealPage })));
 const ProgressPage = lazy(() => import('@/features/progress/pages/ProgressPage').then(module => ({ default: module.ProgressPage })));
 const WeeklyReportPage = lazy(() => import('@/features/reports/pages/WeeklyReportPage').then(module => ({ default: module.WeeklyReportPage })));
 const PricingPage = lazy(() => import('@/features/pricing/pages/PricingPage').then(module => ({ default: module.PricingPage })));
@@ -126,6 +127,7 @@ export const routes: RouteObject[] = [
               { path: '/science', element: <Suspense fallback={<PageSkeleton route="science" />}><SciencePage /></Suspense>, handle: { title: 'Why these numbers', description: 'Research behind your plan.' } },
               { path: '/dashboard', element: <Suspense fallback={<PageSkeleton route="dashboard" />}><DashboardPage /></Suspense>, handle: { title: 'Dashboard', description: 'Your daily nutrition and progress overview.' } },
               { path: '/meals', element: <Suspense fallback={<PageSkeleton route="meals" />}><MealLoggerPage /></Suspense>, handle: { title: 'Log Meal', description: 'Log your meals and track your macros.' } },
+              { path: '/meals/photo', element: <Suspense fallback={<PageSkeleton route="meals" />}><PhotoMealPage /></Suspense>, handle: { title: 'Photo Meal', description: 'Log a meal from a photo.' } },
               { path: '/progress', element: <Suspense fallback={<PageSkeleton route="progress" />}><ProgressPage /></Suspense>, handle: { title: 'Progress', description: 'Track your long-term body transformation.' } },
               { path: '/reports', element: <Suspense fallback={<PageSkeleton route="reports" />}><WeeklyReportPage /></Suspense>, handle: { title: 'Reports', description: 'Weekly compliance and activity report.' } },
               { path: '/profile', element: <Suspense fallback={<PageSkeleton route="profile" />}><ProfilePage /></Suspense>, handle: { title: 'Profile', description: 'Manage your LeanIQA profile.' } },

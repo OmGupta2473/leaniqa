@@ -25,6 +25,13 @@ export interface FoodPortionRow {
   grams: number;
   is_default: boolean;
   confidence: number;
+  /**
+   * Optional per-piece sanity bounds. Only meaningful when unit='piece'.
+   * NULL/undefined = no bound enforcement. Read by the resolver's
+   * finalize() to flag implausible derived per-piece weights.
+   */
+  piece_grams_min?: number | null;
+  piece_grams_max?: number | null;
 }
 
 export interface PortionLookupDb {

@@ -1,0 +1,89 @@
+{
+  "category": "dal",
+  "items": [
+    {
+      "canonical_name": "toor dal cooked",
+      "display_name": "Toor Dal (cooked)",
+      "category": "dal",
+      "state": "cooked",
+      "per100g": { "kcal": 116, "p": 7.2, "c": 20, "f": 0.4, "fb": 4.0 },
+      "source": "IFCT_2017",
+      "review_status": "verified",
+      "aliases": ["dal", "arhar dal", "toor dal", "tuvar dal"],
+      "portions": [
+        { "unit": "katori", "grams": 120, "is_default": true },
+        { "unit": "bowl", "grams": 180 }
+      ],
+      "variants": [
+        {
+          "variant_slug": "with_tadka",
+          "display_label": "with tadka (1 tsp oil)",
+          "portion_grams": 120,
+          "kcal_delta": 40,
+          "protein_delta": 0,
+          "fat_delta": 4.5,
+          "carbs_delta": 0,
+          "fiber_delta": 0,
+          "oil_grams": 5,
+          "assumption_text": "Assumed: cooked, 1 katori, tadka with 1 tsp (5 g) oil",
+          "is_default": true
+        },
+        {
+          "variant_slug": "no_oil",
+          "display_label": "no oil / plain boiled",
+          "portion_grams": 120,
+          "kcal_delta": 0,
+          "protein_delta": 0,
+          "fat_delta": 0,
+          "carbs_delta": 0,
+          "fiber_delta": 0,
+          "oil_grams": 0,
+          "assumption_text": "Assumed: cooked, 1 katori, no oil",
+          "is_default": false
+        }
+      ]
+    },
+    {
+      "canonical_name": "rajma cooked",
+      "display_name": "Rajma (kidney beans, cooked)",
+      "category": "dal",
+      "state": "cooked",
+      "per100g": { "kcal": 127, "p": 8.7, "c": 22.8, "f": 0.5, "fb": 6.4 },
+      "source": "IFCT_2017",
+      "review_status": "verified",
+      "aliases": ["rajma", "kidney beans"],
+      "portions": [
+        { "unit": "katori", "grams": 150, "is_default": true },
+        { "unit": "bowl", "grams": 220 }
+      ],
+      "variants": [
+        {
+          "variant_slug": "with_oil",
+          "display_label": "with oil (1 tsp)",
+          "portion_grams": 150,
+          "kcal_delta": 45,
+          "protein_delta": 0,
+          "fat_delta": 5,
+          "carbs_delta": 0,
+          "fiber_delta": 0,
+          "oil_grams": 5,
+          "assumption_text": "Assumed: cooked, 1 katori, 1 tsp (5 g) oil",
+          "is_default": true
+        },
+        {
+          "variant_slug": "no_oil",
+          "display_label": "no oil",
+          "portion_grams": 150,
+          "kcal_delta": 0,
+          "protein_delta": 0,
+          "fat_delta": 0,
+          "carbs_delta": 0,
+          "fiber_delta": 0,
+          "oil_grams": 0,
+          "assumption_text": "Assumed: cooked, 1 katori, no added oil",
+          "is_default": false
+        }
+      ]
+    }
+  ]
+}

@@ -19,6 +19,7 @@ import { AiLimitNudge } from '../components/AiLimitNudge';
 import { PreCommitEditModal } from '../components/PreCommitEditModal';
 import { EditMealModal } from '../components/EditMealModal';
 import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
+import { MealLogActionSheet } from '../components/MealLogActionSheet';
 import { DbMealLog } from '@/shared/types/supabase';
 import { cn } from "@/shared/utils/utils";
 import { SmoothInput } from "@/shared/components/SmoothInput";
@@ -286,6 +287,7 @@ export function MealLoggerPage() {
   const setLoading = useNutritionStore(s => s.setAiParsingLoading);
   const aiStatus = useNutritionStore(s => s.aiStatus);
   const setAiStatus = useNutritionStore(s => s.setAiStatus);
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const { credits, refetch: refetchCredits } = useAiCredits();
@@ -418,6 +420,7 @@ export function MealLoggerPage() {
   >(null);
   const [failedMealText, setFailedMealText] = useState<string | null>(null);
   const [failedMealError, setFailedMealError] = useState<string | null>(null);
+  const [actionSheetOpen, setActionSheetOpen] = useState(false);
   const [isCustomMealModalOpen, setIsCustomMealModalOpen] = useState(false);
   const [isBarcodeScannerOpen, setIsBarcodeScannerOpen] = useState(false);
   // Barcode currently being manually contributed. Set when the scanner
@@ -1654,7 +1657,7 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
         {!isLockedDay && <div className="meal-fab-positioner screen-enter">
           <div className="meal-fab-container">
             <button
-              onClick={() => setModalOpen(true)}
+              onClick={() => setActionSheetOpen(true)}
               style={{
                 width: '56px',
                 height: '56px',
@@ -2163,6 +2166,15 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
           </AnimatePresence>,
           document.body
         )}
+
+        <MealLogActionSheet
+          isOpen={actionSheetOpen}
+          onClose={() => setActionSheetOpen(false)}
+          onPhoto={() => navigate('/meals/photo')}
+          onType={() => setModalOpen(true)}
+          onBarcode={() => setIsBarcodeScannerOpen(true)}
+          onCustom={() => setIsCustomMealModalOpen(true)}
+        />
 
         <CustomMealModal
           isOpen={isCustomMealModalOpen}

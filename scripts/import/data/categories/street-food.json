@@ -1,0 +1,37 @@
+{
+  "category": "street_food",
+  "items": [
+    {
+      "canonical_name": "samosa",
+      "display_name": "Samosa (fried)",
+      "category": "street_food",
+      "state": "cooked",
+      "per100g": { "kcal": 262, "p": 4.5, "c": 30, "f": 14, "fb": 3 },
+      "source": "estimate",
+      "review_status": "provisional",
+      "review_reason": "Standard Indian samosa macros: composite of maida, potato, oil. Cross-check against a label or recipe calculation before promoting to verified.",
+      "aliases": ["samosas"],
+      "portions": [
+        { "unit": "piece", "grams": 60, "is_default": true, "piece_grams_min": 40, "piece_grams_max": 90 },
+        { "unit": "plate", "grams": 120 }
+      ],
+      "variants": []
+    },
+    {
+      "canonical_name": "pani puri plate",
+      "display_name": "Pani puri (1 plate, 6 pieces)",
+      "category": "street_food",
+      "state": "cooked",
+      "per100g": { "kcal": 170, "p": 3.5, "c": 24, "f": 6.5, "fb": 2 },
+      "source": "estimate",
+      "review_status": "provisional",
+      "review_reason": "Composite estimate; verify against a sourced recipe calculation.",
+      "aliases": ["golgappa plate", "puchka plate", "pani puri"],
+      "portions": [
+        { "unit": "plate", "grams": 120, "is_default": true },
+        { "unit": "piece", "grams": 20 }
+      ],
+      "variants": []
+    }
+  ]
+}
