@@ -11,7 +11,7 @@ import { MealSlotRow, formatMacro } from '../components/MealSlotRow';
 import { useNutritionStore } from "../store/nutritionStore";
 import {
   Send, Loader2, Dumbbell, Lightbulb, Sun, Sunrise, Moon, Coffee, Plus, X, ChevronLeft, ChevronRight, ArrowRight, ChevronDown,
-  Zap, AlertTriangle, Pencil, Lock, GripVertical, BookOpen, ScanLine, Sparkles
+  Zap, AlertTriangle, Pencil, Lock, GripVertical, BookOpen, Sparkles
 } from "lucide-react";
 import { EmptyState } from '@/shared/components/EmptyState';
 import { CustomMealModal } from '../components/CustomMealModal';
@@ -20,6 +20,7 @@ import { PreCommitEditModal } from '../components/PreCommitEditModal';
 import { EditMealModal } from '../components/EditMealModal';
 import { BarcodeScannerModal } from '../components/BarcodeScannerModal';
 import { MealLogActionSheet } from '../components/MealLogActionSheet';
+import { TypingPlaceholder } from '../components/TypingPlaceholder';
 import { DbMealLog } from '@/shared/types/supabase';
 import { cn } from "@/shared/utils/utils";
 import { SmoothInput } from "@/shared/components/SmoothInput";
@@ -242,6 +243,55 @@ const LOADING_MESSAGES = [
   "Preparing recommendations…"
 ];
 
+// Rotating input examples. Every phrase resolves through the KB, so the
+// animation doubles as a live demo of the four input shapes users need:
+//   - count + food     ("2 boiled eggs")
+//   - katori measure   ("1 katori dal")
+//   - grams            ("150g chicken breast")
+//   - bowl + fruit     ("1 bowl poha and a banana")
+//   - mixed with "and" ("1 masala dosa and sambar")
+const MEAL_EXAMPLES = [
+  "2 boiled eggs and chai",
+  "1 katori dal and 2 roti",
+  "150g chicken breast and rice",
+  "1 masala dosa and sambar",
+  "1 bowl poha and a banana",
+  "100g paneer and 2 roti",
+] as const;
+
+/**
+ * LQ brand avatar shown beside every AI message. Purely decorative
+ * (aria-hidden) — the message role is already conveyed by alignment.
+ *
+ * `pulsing` is used during the "Analyzing meal…" state for a subtle
+ * breathing glow that communicates "AI is working" without any text.
+ */
+function AiAvatar({ pulsing = false }: { pulsing?: boolean }) {
+  return (
+    <motion.div
+      initial={{ opacity: 0, scale: 0.85 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+      className={cn(
+        "shrink-0 w-8 h-8 rounded-full flex items-center justify-center overflow-hidden",
+        "bg-[rgba(10,10,12,0.65)] ring-1 ring-[rgba(212,255,0,0.30)]",
+        "shadow-[0_0_10px_rgba(212,255,0,0.10)]",
+        pulsing && "ai-avatar-pulse",
+      )}
+      aria-hidden="true"
+    >
+      <img
+        src="/LQ-64.png"
+        alt=""
+        className="w-full h-full object-contain"
+        loading="eager"
+        draggable={false}
+        style={{ padding: 2 }}
+      />
+    </motion.div>
+  );
+}
+
 function LoadingStatusMessage() {
   const [index, setIndex] = React.useState(0);
 
@@ -256,18 +306,21 @@ function LoadingStatusMessage() {
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="bg-[rgba(255,255,255,0.02)] border-[0.5px] border-[rgba(255,255,255,0.05)] text-[rgba(255,255,255,0.85)] rounded-[24px] rounded-tl-sm max-w-[85%] self-start p-[10px_14px] flex items-center gap-[8px] text-[13px]"
+      className="flex w-full justify-start items-start gap-2"
     >
-      <Loader2 size={16} className="animate-spin text-[#D4FF00]" />
-      <motion.span
-        key={index}
-        initial={{ opacity: 0, y: 4 }}
-        animate={{ opacity: 1, y: 0 }}
-        exit={{ opacity: 0, y: -4 }}
-        className="inline-block"
-      >
-        {LOADING_MESSAGES[index]}
-      </motion.span>
+      <AiAvatar pulsing />
+      <div className="bg-[rgba(255,255,255,0.02)] border-[0.5px] border-[rgba(255,255,255,0.05)] text-[rgba(255,255,255,0.85)] rounded-[24px] rounded-tl-sm max-w-[85%] p-[10px_14px] flex items-center gap-[8px] text-[13px]">
+        <Loader2 size={16} className="animate-spin text-[#D4FF00]" />
+        <motion.span
+          key={index}
+          initial={{ opacity: 0, y: 4 }}
+          animate={{ opacity: 1, y: 0 }}
+          exit={{ opacity: 0, y: -4 }}
+          className="inline-block"
+        >
+          {LOADING_MESSAGES[index]}
+        </motion.span>
+      </div>
     </motion.div>
   );
 }
@@ -1703,19 +1756,24 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
                   onClick={e => e.stopPropagation()}
                   className="meal-modal-content"
                   style={{
+                    // Full-screen modal: fills the fixed inset-0 parent
+                    // (viewport height) so the chat area — which already has
+                    // flex: 1; overflowY: auto — expands to fill everything
+                    // between the header/slot picker and the input, whether
+                    // or not there are chat messages. Inline height +
+                    // maxHeight override the `meal-modal-content` CSS rule
+                    // that was previously leaving ~80px of the page visible.
+                    height: isKeyboardOpen
+                      ? `${Math.max(240, vvHeight - 32)}px`
+                      : '100%',
+                    maxHeight: isKeyboardOpen
+                      ? `${Math.max(240, vvHeight - 32)}px`
+                      : '100%',
                     // Lift the modal above the keyboard (iOS); on Android
                     // with interactive-widget=resizes-content this is ~0 and
                     // the browser reflows natively.
                     marginBottom: isKeyboardOpen
                       ? `${keyboardOffset + 16}px`
-                      : undefined,
-                    // Cap the modal height at the visual viewport height so
-                    // the header stays on screen while the keyboard is open.
-                    // Without this, the CSS `max-height: calc(100dvh - 80px)`
-                    // (mobile) keeps the modal taller than the visible area
-                    // and the header is clipped above the top edge.
-                    maxHeight: isKeyboardOpen
-                      ? `${Math.max(240, vvHeight - 32)}px`
                       : undefined,
                   }}
                 >
@@ -1773,8 +1831,25 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
                       <div className="flex flex-col items-center gap-0.5 text-[13px] text-[rgba(235,235,245,0.5)]">
                         <div className="flex items-center gap-2">
                           <div className="w-1.5 h-1.5 rounded-full bg-[#D4FF00] shadow-[0_0_6px_#D4FF00] animate-pulse-glow" style={{ animation: 'pulseGlow 2s infinite ease-in-out' }} />
-                          <style>{'@keyframes pulseGlow { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }'}</style>
-                          <span>Groq AI Active</span>
+                          <style>{`
+                            @keyframes pulseGlow { 0%, 100% { opacity: 0.6; } 50% { opacity: 1; } }
+                            @keyframes typingBlink { 0%, 49% { opacity: 1; } 50%, 100% { opacity: 0; } }
+                            @keyframes aiPulse {
+                              0%, 100% { box-shadow: 0 0 0 0 rgba(212,255,0,0.18); }
+                              50% { box-shadow: 0 0 8px 2px rgba(212,255,0,0.32); }
+                            }
+                            .ai-avatar-pulse { animation: aiPulse 1.8s ease-in-out infinite; }
+                            .typing-cursor {
+                              display: inline-block;
+                              width: 1.5px;
+                              height: 1.05em;
+                              background: rgba(255,255,255,0.55);
+                              margin-left: 2px;
+                              vertical-align: text-bottom;
+                              animation: typingBlink 1s step-end infinite;
+                            }
+                          `}</style>
+                          <span>AI Active</span>
                           {credits && (
                             <div className="flex items-center gap-1 text-[11px] font-medium text-[rgba(255,255,255,0.45)]">
                               <span className={cn(
@@ -1807,13 +1882,20 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
                             animate={{ opacity: 1, y: 0 }}
                             transition={{ duration: 0.3, ease: [0.16, 1, 0.3, 1] }}
                             className={cn(
-                              "p-[10px_14px] text-[13px] leading-snug relative",
-                              isUser
-                                ? "bg-[rgba(212,255,0,0.12)] border-[0.5px] border-[rgba(212,255,0,0.2)] text-white rounded-[20px] rounded-tr-sm max-w-[85%] self-end"
-                                : "bg-[rgba(255,255,255,0.02)] border-[0.5px] border-[rgba(255,255,255,0.05)] text-[rgba(255,255,255,0.85)] rounded-[20px] rounded-tl-sm max-w-[90%] self-start"
+                              "flex w-full gap-2",
+                              isUser ? "justify-end" : "justify-start items-start"
                             )}
                           >
-                            <div className="whitespace-pre-wrap">{msg.text}</div>
+                            {!isUser && <AiAvatar />}
+                            <div
+                              className={cn(
+                                "p-[10px_14px] text-[13px] leading-snug relative",
+                                isUser
+                                  ? "bg-[rgba(212,255,0,0.12)] border-[0.5px] border-[rgba(212,255,0,0.2)] text-white rounded-[20px] rounded-tr-sm max-w-[85%]"
+                                  : "bg-[rgba(255,255,255,0.02)] border-[0.5px] border-[rgba(255,255,255,0.05)] text-[rgba(255,255,255,0.85)] rounded-[20px] rounded-tl-sm max-w-[85%]"
+                              )}
+                            >
+                              <div className="whitespace-pre-wrap">{msg.text}</div>
                             {msg.data && (
                               <div className="flex gap-[6px] flex-wrap mt-[8px]">
                                 <span className="text-[10px] bg-[rgba(255,77,28,0.12)] text-[#FF4D1C] px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">~{msg.data.calories} kcal</span>
@@ -1828,6 +1910,7 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
                                 <div className="text-[rgba(235,235,245,0.75)]">{msg.data.coaching_tip}</div>
                               </div>
                             )}
+                            </div>
                           </motion.div>
                         );
                       })}
@@ -2077,87 +2160,52 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
 
 
                   {/* Input row */}
-                  <div className="glass-strong border-t border-[rgba(255,255,255,0.06)] px-4 py-2 pb-[calc(8px+env(safe-area-inset-bottom))] flex flex-col gap-2">
+                  <div className="glass-strong border-t border-[rgba(255,255,255,0.06)] px-4 py-2 pb-[calc(8px+env(safe-area-inset-bottom))]">
                     <div className="flex gap-3 items-center">
 
-                      <input aria-label="Meal description"
-                        className="input-apple flex-1 text-[16px] placeholder:text-[rgba(255,255,255,0.3)] bg-[rgba(255,255,255,0.03)]"
-                        style={{ borderRadius: '14px', border: '0.5px solid rgba(255,255,255,0.15)', padding: '12px 16px' }}
-                        type="text"
-                        placeholder={selectedMealSlot ? "e.g. 2 boiled eggs and chai" : "Select breakfast / lunch / dinner"}
-                        value={input}
-                        onChange={e => setInput(e.target.value)}
-                        onKeyDown={e => e.key === 'Enter' && handleSend()}
-                        onFocus={(e) => {
-                          const target = e.target;
-                          setTimeout(() => {
-                            target.scrollIntoView({ behavior: 'smooth', block: 'end' });
-                          }, 300);
-                        }}
-                        disabled={!selectedMealSlot}
-                      />
+                      <div className="relative flex-1">
+                        <input aria-label="Meal description"
+                          className="input-apple w-full text-[16px] placeholder:text-[rgba(255,255,255,0.3)] bg-[rgba(255,255,255,0.03)]"
+                          style={{ borderRadius: '16px', border: '0.5px solid rgba(255,255,255,0.15)', padding: '16px 18px' }}
+                          type="text"
+                          placeholder={!selectedMealSlot ? "Select breakfast / lunch / dinner" : ""}
+                          value={input}
+                          onChange={e => setInput(e.target.value)}
+                          onKeyDown={e => e.key === 'Enter' && handleSend()}
+                          onFocus={(e) => {
+                            const target = e.target;
+                            setTimeout(() => {
+                              target.scrollIntoView({ behavior: 'smooth', block: 'end' });
+                            }, 300);
+                          }}
+                          disabled={!selectedMealSlot}
+                        />
+                        {selectedMealSlot && input.length === 0 && !loading && (
+                          <div
+                            className="absolute inset-0 flex items-center px-[18px] text-[16px] text-[rgba(255,255,255,0.35)] pointer-events-none select-none"
+                            aria-hidden="true"
+                          >
+                            <TypingPlaceholder examples={MEAL_EXAMPLES} visible={true} />
+                          </div>
+                        )}
+                      </div>
                       <motion.button
                         whileHover={{ scale: 1.08 }}
                         whileTap={{ scale: 0.92 }}
                         onPointerDown={(e) => e.preventDefault()}
                         onClick={() => handleSend()}
                         disabled={loading || !selectedMealSlot || !input.trim()}
-                        className="w-[40px] h-[40px] rounded-full flex items-center justify-center shrink-0 transition-colors"
+                        className="w-[52px] h-[52px] rounded-full flex items-center justify-center shrink-0 transition-colors"
                         style={{ background: loading || !selectedMealSlot || !input.trim() ? 'rgba(212,255,0,0.3)' : '#D4FF00' }}
                       >
                         {loading ? (
-                          <Loader2 size={18} className="animate-spin text-black" />
+                          <Loader2 size={22} className="animate-spin text-black" />
                         ) : (
-                          <ArrowRight size={18} strokeWidth={2} color="#0A0A0A" />
+                          <ArrowRight size={22} strokeWidth={2.5} color="#0A0A0A" />
                         )}
                       </motion.button>
                     </div>
-                    {/* OR divider */}
-                    <div className="flex items-center gap-3 py-1">
-                      <div className="flex-1 h-px bg-[rgba(255,255,255,0.06)]" />
-                      <span className="text-[10px] font-medium text-[rgba(255,255,255,0.3)] tracking-[0.08em]">
-                        OR
-                      </span>
-                      <div className="flex-1 h-px bg-[rgba(255,255,255,0.06)]" />
-                    </div>
 
-                    {/* Scan barcode row */}
-                    <button
-                      onClick={() => { setModalOpen(false); setTimeout(() => setIsBarcodeScannerOpen(true), 300); }}
-                      className="w-full flex items-center gap-3 px-3 py-1.5 rounded-full border border-dashed border-[#378ADD]/30 bg-[#378ADD]/[0.02] transition-colors hover:bg-[#378ADD]/[0.05] text-left"
-                    >
-                      <span className="w-6 h-6 rounded-full flex items-center justify-center shrink-0 bg-[#378ADD]/10">
-                        <ScanLine size={12} className="text-[#378ADD]" strokeWidth={3} />
-                      </span>
-                      <span className="flex-1 min-w-0 flex items-center gap-2">
-                        <span className="text-[13px] font-semibold text-zinc-300">
-                          Scan barcode
-                        </span>
-                        <span className="text-[11px] text-zinc-500 hidden sm:inline">
-                          (Packaged products)
-                        </span>
-                      </span>
-                      <ChevronRight size={14} className="text-zinc-500 shrink-0" />
-                    </button>
-
-                    {/* Custom meal row */}
-                    <button
-                      onClick={() => { setModalOpen(false); setTimeout(() => setIsCustomMealModalOpen(true), 300); }}
-                      className="w-full flex items-center gap-3 px-3 py-1.5 rounded-full border border-dashed border-[#D4FF00]/30 bg-[#D4FF00]/[0.02] transition-colors hover:bg-[#D4FF00]/[0.05] text-left"
-                    >
-                      <span className="w-6 h-6 rounded-full flex items-center justify-center shrink-0 bg-[#D4FF00]/10">
-                        <Plus size={12} className="text-[#D4FF00]" strokeWidth={3} />
-                      </span>
-                      <span className="flex-1 min-w-0 flex items-center gap-2">
-                        <span className="text-[13px] font-semibold text-zinc-300">
-                          Create a custom meal
-                        </span>
-                        <span className="text-[11px] text-zinc-500 hidden sm:inline">
-                          (Save your own macros)
-                        </span>
-                      </span>
-                      <ChevronRight size={14} className="text-zinc-500 shrink-0" />
-                    </button>
                   </div>
                 </motion.div>
               </motion.div>
