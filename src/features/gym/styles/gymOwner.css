@@ -323,6 +323,42 @@ button.gym-row:focus-visible { outline: 2px solid #D4FF00; outline-offset: 2px; 
   margin-bottom: 2px;
 }
 
+/* Gym paused banner — shown at the top of the console when no owner has an
+ * active paid plan. Amber accent signals "action required" without implying
+ * an error (the layout and data remain visible). */
+.gym-banner-paused {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: rgba(255,176,32,0.08);
+  border: 0.5px solid rgba(255,176,32,0.30);
+}
+.gym-banner-paused-title {
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: #FFB020;
+}
+.gym-banner-paused-body {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.45;
+  color: rgba(255,255,255,0.75);
+}
+
+/* Disabled row state (paused member list, non-interactive navigation) */
+.gym-row-disabled,
+button.gym-row:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+button.gym-row:disabled:hover {
+  background: rgba(255,255,255,0.02);
+  border-color: rgba(255,255,255,0.06);
+}
+
 /* Skeleton pulse — one looping animation per screen (§0 rule 4). */
 .gym-skeleton {
   background: rgba(255,255,255,0.05);

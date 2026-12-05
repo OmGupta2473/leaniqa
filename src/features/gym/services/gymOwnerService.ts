@@ -10,6 +10,8 @@ export interface OwnedGym {
   role: 'creator' | 'co_owner';
   /** Current member cap (gyms.max_members); null means unlimited. */
   maxMembers: number | null;
+  /** True when no owner of this gym has an active paid plan. */
+  paused: boolean;
 }
 
 export interface PromoCodeRow {
@@ -94,6 +96,7 @@ export type GymOwnerErrorCode =
   | 'invalid_capacity'
   | 'capacity_below_current'
   | 'max_active_codes'
+  | 'subscription_required'
   | 'network'
   | 'unknown';
 
@@ -120,6 +123,7 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
     created_at: string;
     role: 'creator' | 'co_owner';
     max_members: number | null;
+    paused: boolean;
   }>;
   return rows
     .map((r) => ({
@@ -128,6 +132,7 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
       createdAt: r.created_at,
       role: r.role === 'creator' ? ('creator' as const) : ('co_owner' as const),
       maxMembers: r.max_members,
+      paused: r.paused,
     }))
     .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
   },
@@ -455,6 +460,7 @@ function mapRpcError(error: { message?: string; code?: string }): GymOwnerResult
     'invalid_capacity',
     'capacity_below_current',
     'max_active_codes',
+    'subscription_required',
   ];
   for (const code of known) {
     if (msg.includes(code)) return { ok: false, errorCode: code, error: friendly(code) };
@@ -480,6 +486,7 @@ function friendly(code: GymOwnerErrorCode): string {
     case 'invalid_capacity': return 'Capacity must be at least 1.';
     case 'capacity_below_current': return 'Capacity cannot be lower than your current active member count.';
     case 'max_active_codes': return 'You already have 2 active codes. One must fill up or be turned off before generating another.';
+    case 'subscription_required': return 'Your plan has ended. Upgrade to Discipline or above to manage your gym.';
     case 'network': return 'Check your connection and try again.';
         case 'member_not_shareable': return 'This member has not consented to share data, or their access has ended.';
     case 'member_not_found': return 'This member is not part of your gym.';

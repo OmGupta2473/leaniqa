@@ -255,6 +255,22 @@ function ActiveOrExpiredCard({ redemption }: { redemption: PromoRedemption }) {
         Member since {formatDate(redemption.redeemedAt)}
       </div>
 
+      {redemption.paused && (
+        <div
+          role="status"
+          className="mt-3 rounded-xl border border-[rgba(255,176,32,0.30)] bg-[rgba(255,176,32,0.08)] px-3 py-2.5"
+        >
+          <div className="text-[12.5px] font-semibold text-[#FFB020] mb-1">
+            Gym paused
+          </div>
+          <div className="text-[12px] text-zinc-300 leading-snug">
+            Your gym, {redemption.gymName}, is paused because the gym owner's
+            subscription has ended. Your data is not being shared with the gym
+            until it resumes.
+          </div>
+        </div>
+      )}
+
       <div className="flex items-center justify-between gap-4 mt-4 pt-4 border-t border-[rgba(255,255,255,0.06)]">
         <div className="min-w-0">
           <div className="text-[clamp(0.8rem,2.1dvh,0.95rem)] font-semibold text-white leading-tight">

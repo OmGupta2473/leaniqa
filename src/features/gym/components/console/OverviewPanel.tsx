@@ -10,11 +10,13 @@ export function OverviewPanel({
   members,
   codes,
   onGenerateCode,
+  paused,
 }: {
   gym: OwnedGym;
   members: GymMember[];
   codes: PromoCodeRow[];
   onGenerateCode: () => void;
+  paused: boolean;
 }) {
   const activeCodes = useMemo(() => codes.filter((c) => c.active).length, [codes]);
 
@@ -57,14 +59,19 @@ export function OverviewPanel({
       <button
         type="button"
         onClick={onGenerateCode}
-        disabled={!canGenerate}
+        disabled={!canGenerate || paused}
         className="gym-primary-btn w-full"
       >
         <Plus size={14} strokeWidth={2.5} />
         Generate code
       </button>
 
-      {!canGenerate && (
+      {paused && (
+        <p className="gym-caption">
+          Your plan has ended. Upgrade to Discipline or above to generate codes.
+        </p>
+      )}
+      {!paused && !canGenerate && (
         <p className="gym-caption">
           2 active codes. One must fill up or be turned off before generating another.
         </p>

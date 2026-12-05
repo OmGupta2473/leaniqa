@@ -59,15 +59,21 @@ if (!gymId || !memberId) {
   }
 
   if (memberResult && !memberResult.ok) {
+    const isPaused = memberResult.errorCode === 'subscription_required';
     return (
       <PageShell onBack={() => navigate(`/gym?gym=${gymId}`)}>
         <ErrorBlock
-          title="Couldn't load member"
+          title={isPaused ? 'Gym paused' : "Couldn't load member"}
           body={
             memberResult.error ??
             (isOnline ? 'Try again in a moment.' : 'You are offline.')
           }
-          onRetry={() => detailQuery.refetch()}
+          onRetry={
+            isPaused
+              ? () => navigate('/pricing')
+              : () => detailQuery.refetch()
+          }
+          retryLabel={isPaused ? 'Upgrade to continue' : 'Try again'}
         />
       </PageShell>
     );

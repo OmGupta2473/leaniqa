@@ -17,6 +17,12 @@ export interface PromoRedemption {
   shareName: boolean;
   consentGrantedAt: string | null;
   consentRevokedAt: string | null;
+  /**
+   * True when the gym owner's subscription has lapsed. Member data sharing
+   * is suspended until the owner resubscribes. Consent columns remain
+   * unchanged — this is a read-time computed flag, not a storage change.
+   */
+  paused: boolean;
 }
 
 export interface RedeemResult {
@@ -75,6 +81,10 @@ export const promoService = {
           shareName: data.share_name === true,
           consentGrantedAt: null,
           consentRevokedAt: null,
+          // Redemption only succeeds when the gym is active
+          // (redeem_promo_code rejects a paused gym), so paused is false at
+          // redemption time.
+          paused: false,
         },
       };
     } catch (err) {
@@ -90,36 +100,40 @@ export const promoService = {
    * null on any error so the UI can render the "redeem" state safely.
    */
   async getRedemption(): Promise<PromoRedemption | null> {
-    const { data: { user } } = await supabase.auth.getUser();
-    if (!user) return null;
-    const { data, error } = await supabase
-      .from('promo_redemptions')
-      .select('gym_id, membership_until, base_entitlement_end, stacked_days, stacked_on_source, share_meal_data, share_name, redeemed_at, consent_granted_at, consent_revoked_at, gyms(name)')
-      .eq('user_id', user.id)
-      .order('redeemed_at', { ascending: false })
-      .limit(1)
-      .maybeSingle();
+    const { data, error } = await supabase.rpc('get_my_gym_membership');
     if (error) {
-      if (error.code !== 'PGRST116') {
-        console.error('[promoService] getRedemption', error.code, error.message);
-      }
+      console.error('[promoService] getRedemption', error.code, error.message);
       return null;
     }
-    if (!data) return null;
-    const gymRel = (data as { gyms?: { name?: string } | Array<{ name?: string }> }).gyms;
-    const gymName = (Array.isArray(gymRel) ? gymRel[0]?.name : gymRel?.name) ?? 'Your gym';
+    const rows = (data ?? []) as Array<{
+      gym_id: string;
+      gym_name: string;
+      membership_until: string;
+      base_entitlement_end: string;
+      stacked_days: number;
+      stacked_on_source: string;
+      share_meal_data: boolean;
+      share_name: boolean;
+      redeemed_at: string;
+      consent_granted_at: string | null;
+      consent_revoked_at: string | null;
+      paused: boolean;
+    }>;
+    if (rows.length === 0) return null;
+    const r = rows[0];
     return {
-      gymId: data.gym_id,
-      gymName,
-      membershipUntil: data.membership_until,
-      baseEntitlementEnd: data.base_entitlement_end,
-      stackedDays: data.stacked_days,
-      stackedOnSource: data.stacked_on_source as 'paid' | 'promo' | 'none',
-      redeemedAt: data.redeemed_at,
-      shareMealData: data.share_meal_data,
-      shareName: data.share_name,
-      consentGrantedAt: data.consent_granted_at,
-      consentRevokedAt: data.consent_revoked_at,
+      gymId: r.gym_id,
+      gymName: r.gym_name,
+      membershipUntil: r.membership_until,
+      baseEntitlementEnd: r.base_entitlement_end,
+      stackedDays: r.stacked_days,
+      stackedOnSource: r.stacked_on_source as 'paid' | 'promo' | 'none',
+      redeemedAt: r.redeemed_at,
+      shareMealData: r.share_meal_data,
+      shareName: r.share_name,
+      consentGrantedAt: r.consent_granted_at,
+      consentRevokedAt: r.consent_revoked_at,
+      paused: r.paused,
     };
   },
 

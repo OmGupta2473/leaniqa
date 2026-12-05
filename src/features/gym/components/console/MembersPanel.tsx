@@ -23,12 +23,14 @@ export function MembersPanel({
   isLoading,
   error,
   onRetry,
+  paused,
 }: {
   gymId: string;
   members: GymMember[];
   isLoading: boolean;
   error: Error | null;
   onRetry: () => void;
+  paused: boolean;
 }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
@@ -79,6 +81,11 @@ export function MembersPanel({
         filter={filter}
         onFilterChange={setFilter}
       />
+      {paused && (
+        <p className="gym-caption">
+          Your plan has ended. Upgrade to Discipline or above to open member data.
+        </p>
+      )}
       {filtered.length === 0 ? (
         <ConsoleEmpty
           icon={<Users size={18} />}
@@ -91,6 +98,7 @@ export function MembersPanel({
             <MemberListRow
               key={m.userId}
               member={m}
+              paused={paused}
               onOpen={() => {
                 haptics.tap();
                 navigate(`/gym/${gymId}/member/${m.userId}`);

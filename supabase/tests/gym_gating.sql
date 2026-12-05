@@ -398,9 +398,69 @@ begin
 
   perform set_config('request.jwt.claims', '', true);
 
-  if v_err is distinct from 'not_subscribed' then
-    raise exception 'lapsed owner: expected not_subscribed, got %', v_err;
+  if v_err is distinct from 'subscription_required' then
+    raise exception 'lapsed owner: expected subscription_required, got %', v_err;
   end if;
+
+  -- Restore the owner's subscription so later tests that redeem codes (which
+  -- now require gym_owner_has_active_plan = true) still work.
+  update public.subscriptions
+     set status = 'active', plan = 'discipline',
+         current_period_end = now() + interval '30 days'
+   where user_id = v_uid;
+end $$;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- Test 8b: paused gym rejects new redemptions with gym_paused
+-- ─────────────────────────────────────────────────────────────────────────
+do $$
+declare
+  v_uid       uuid := '00000000-0000-0000-0000-000000000801';
+  v_err       text;
+  v_gym_owner uuid := '00000000-0000-0000-0000-000000000004';
+begin
+  insert into auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at, aud, role)
+    values (v_uid, 'paused-redeem@test.local', '', now(), now(), now(), 'authenticated', 'authenticated');
+  insert into public.profiles (
+    id, email, name, age, gender, height, weight, activity_level, maintenance_kcal, protein_target
+  ) values (
+    v_uid, 'paused-redeem@test.local', 'Paused Redeem User',
+    30, 'male', 175, 75, 'moderate', 2400, 140
+  );
+  perform public.provision_subscription(
+    p_user_id := v_uid, p_source := 'manual', p_plan := 'discipline',
+    p_status := 'active', p_access_type := 'subscription',
+    p_current_period_end := now() + interval '30 days'
+  );
+
+  -- Pause the gym
+  update public.subscriptions
+     set status = 'expired', plan = 'free',
+         current_period_end = now() - interval '1 day'
+   where user_id = v_gym_owner;
+
+  if public.gym_owner_has_active_plan('aaaa0000-0000-0000-0000-000000000001') is not false then
+    raise exception 'Test 8b setup: gym should be paused';
+  end if;
+
+  perform set_config('request.jwt.claims',
+    ('{"sub":"' || v_uid || '","role":"authenticated"}'), true);
+  begin
+    perform public.redeem_promo_code('TESTCODE1', false, false);
+  exception when others then
+    get stacked diagnostics v_err = message_text;
+  end;
+  perform set_config('request.jwt.claims', '', true);
+
+  if v_err is distinct from 'gym_paused' then
+    raise exception 'paused redeem: expected gym_paused, got %', v_err;
+  end if;
+
+  -- Restore owner so subsequent tests still work
+  update public.subscriptions
+     set status = 'active', plan = 'discipline',
+         current_period_end = now() + interval '30 days'
+   where user_id = v_gym_owner;
 end $$;
 
 -- ─────────────────────────────────────────────────────────────────────────

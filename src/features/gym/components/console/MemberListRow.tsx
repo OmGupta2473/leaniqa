@@ -8,15 +8,24 @@ function formatDate(iso: string): string {
   return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
-export function MemberListRow({ member, onOpen }: { member: GymMember; onOpen: () => void }) {
+export function MemberListRow({
+  member,
+  onOpen,
+  paused = false,
+}: {
+  member: GymMember;
+  onOpen: () => void;
+  paused?: boolean;
+}) {
   const displayName = member.name ?? member.userId.slice(0, 8);
 
   return (
     <button
       type="button"
-      onClick={onOpen}
+      onClick={paused ? undefined : onOpen}
+      disabled={paused}
       className="gym-row"
-      aria-label={`Open ${displayName}`}
+      aria-label={paused ? `${displayName} — paused` : `Open ${displayName}`}
     >
       <div className="gym-row-main">
         <div className="gym-row-title">{displayName}</div>

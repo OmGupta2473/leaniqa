@@ -14,6 +14,7 @@ export function CodesPanel({
   error,
   onRetry,
   onGenerate,
+  paused,
 }: {
   gymId: string;
   codes: PromoCodeRow[];
@@ -21,6 +22,7 @@ export function CodesPanel({
   error: Error | null;
   onRetry: () => void;
   onGenerate: () => void;
+  paused: boolean;
 }) {
   const { toast } = useToast();
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -76,7 +78,12 @@ export function CodesPanel({
         title="No codes yet"
         body="Generate your first promo code to give members a month of premium."
         cta={
-          <button type="button" onClick={onGenerate} className="gym-primary-btn">
+          <button
+            type="button"
+            onClick={onGenerate}
+            disabled={paused}
+            className="gym-primary-btn"
+          >
             <Plus size={14} strokeWidth={2.5} />
             Generate code
           </button>
@@ -92,14 +99,19 @@ export function CodesPanel({
         <button
           type="button"
           onClick={onGenerate}
-          disabled={!canGenerate}
+          disabled={!canGenerate || paused}
           className="gym-primary-btn"
         >
           <Plus size={14} strokeWidth={2.5} />
           New code
         </button>
       </div>
-      {!canGenerate && (
+      {paused && (
+        <p className="gym-caption">
+          Your plan has ended. Upgrade to Discipline or above to generate codes.
+        </p>
+      )}
+      {!paused && !canGenerate && (
         <p className="gym-caption">
           2 active codes. One must fill up or be turned off before generating another.
         </p>
@@ -112,6 +124,7 @@ export function CodesPanel({
             gymId={gymId}
             copied={copiedCode === c.code}
             onCopy={() => handleCopy(c.code)}
+            paused={paused}
           />
         ))}
       </div>

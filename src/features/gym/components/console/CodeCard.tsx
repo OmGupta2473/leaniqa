@@ -30,11 +30,13 @@ export function CodeCard({
   gymId,
   copied,
   onCopy,
+  paused,
 }: {
   code: PromoCodeRow;
   gymId: string;
   copied: boolean;
   onCopy: () => void;
+  paused: boolean;
 }) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -97,7 +99,7 @@ export function CodeCard({
         <button
           type="button"
           onClick={() => toggleMutation.mutate(!code.active)}
-          disabled={toggleMutation.isPending}
+          disabled={toggleMutation.isPending || paused}
           aria-label={code.active ? 'Deactivate code' : 'Activate code'}
           className="gym-copy-btn"
         >

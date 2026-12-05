@@ -129,70 +129,61 @@ describe('promoService.redeem', () => {
 });
 
 describe('promoService.getRedemption', () => {
+  const row = {
+    gym_id: 'gym-1',
+    gym_name: 'Test Gym',
+    membership_until: '2026-12-05T12:00:00Z',
+    base_entitlement_end: '2026-11-05T12:00:00Z',
+    stacked_days: 30,
+    stacked_on_source: 'none',
+    redeemed_at: '2026-11-05T12:00:00Z',
+    share_meal_data: true,
+    share_name: true,
+    consent_granted_at: '2026-11-05T12:00:00Z',
+    consent_revoked_at: null,
+    paused: false,
+  };
+
   it('T-PROMO-4: returns null when no row', async () => {
-    const chain: any = {
-      select: vi.fn(() => chain),
-      eq: vi.fn(() => chain),
-      order: vi.fn(() => chain),
-      limit: vi.fn(() => chain),
-      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
-    };
-    m.from.mockReturnValue(chain);
+    m.rpc.mockResolvedValue({ data: [], error: null });
 
     const result = await promoService.getRedemption();
+
     expect(result).toBeNull();
-    expect(m.from).toHaveBeenCalledWith('promo_redemptions');
-    // getRedemption filters ownership via RLS (no explicit .eq('user_id', ...)),
-    // so assert the select string carries share_name and that the query
-    // terminates in order/limit/maybeSingle.
-    expect(chain.select).toHaveBeenCalledWith(
-      expect.stringContaining('share_name'),
-    );
-    expect(chain.order).toHaveBeenCalledWith('redeemed_at', { ascending: false });
-    expect(chain.limit).toHaveBeenCalledWith(1);
-    expect(chain.maybeSingle).toHaveBeenCalled();
+    expect(m.rpc).toHaveBeenCalledWith('get_my_gym_membership');
+    expect(m.from).not.toHaveBeenCalled();
   });
 
-  it('T-PROMO-5: returns joined object when row exists', async () => {
-    const chain: any = {
-      select: vi.fn(() => chain),
-      eq: vi.fn(() => chain),
-      order: vi.fn(() => chain),
-      limit: vi.fn(() => chain),
-      maybeSingle: vi.fn().mockResolvedValue({
-        data: {
-          gym_id: 'gym-1',
-          membership_until: '2026-12-05T12:00:00Z',   // was premium_until
-          share_meal_data: true,
-          share_name: true,
-          redeemed_at: '2026-11-05T12:00:00Z',
-          consent_granted_at: '2026-11-05T12:00:00Z',
-          consent_revoked_at: null,
-          gyms: { name: 'Test Gym' },
-        },
-        error: null,
-      }),
-    };
-    m.from.mockReturnValue(chain);
+  it('T-PROMO-5: returns mapped object when row exists', async () => {
+    m.rpc.mockResolvedValue({ data: [row], error: null });
 
     const result = await promoService.getRedemption();
+
     expect(result).toMatchObject({
       gymId: 'gym-1',
       gymName: 'Test Gym',
-      membershipUntil: '2026-12-05T12:00:00Z',   // was premiumUntil
+      membershipUntil: '2026-12-05T12:00:00Z',
       shareMealData: true,
       shareName: true,
+      paused: false,
     });
-    expect(chain.order).toHaveBeenCalledWith('redeemed_at', { ascending: false });
-    expect(chain.limit).toHaveBeenCalledWith(1);
   });
 
-  it('T-PROMO-6: returns null when user is signed out', async () => {
-    m.getUser.mockResolvedValue({ data: { user: null }, error: null });
+  it('T-PROMO-5b: surfaces paused=true from the RPC', async () => {
+    m.rpc.mockResolvedValue({ data: [{ ...row, paused: true }], error: null });
+
+    const result = await promoService.getRedemption();
+    expect(result?.paused).toBe(true);
+  });
+
+  it('T-PROMO-6: returns null on RPC error (e.g. signed out)', async () => {
+    m.rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'permission denied', code: '42501' },
+    });
 
     const result = await promoService.getRedemption();
     expect(result).toBeNull();
-    expect(m.from).not.toHaveBeenCalled();
   });
 });
 

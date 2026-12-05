@@ -139,6 +139,24 @@ export function GymOwnerDashboardPage() {
           )}
         </div>
 
+        {gym.paused && (
+          <div className="gym-banner-paused" role="status">
+            <div className="gym-banner-paused-title">Gym paused</div>
+            <div className="gym-banner-paused-body">
+              Your plan has ended. Upgrade to Discipline or above to manage
+              your gym, generate codes, and view member data.
+            </div>
+            <button
+              type="button"
+              onClick={() => navigate('/pricing')}
+              className="gym-primary-btn"
+              style={{ alignSelf: 'flex-start' }}
+            >
+              Upgrade to continue
+            </button>
+          </div>
+        )}
+
         {!isOnline && (
           <div className={ONLINE_CHIP}>
             <WifiOff size={12} className="text-[#FFB020]" />
@@ -155,6 +173,7 @@ export function GymOwnerDashboardPage() {
               members={members}
               codes={codes}
               onGenerateCode={() => setCodeSheetOpen(true)}
+              paused={gym.paused}
             />
           )}
           {activeTab === 'codes' && (
@@ -165,6 +184,7 @@ export function GymOwnerDashboardPage() {
               error={(codesQuery.error as Error | null) ?? null}
               onRetry={() => codesQuery.refetch()}
               onGenerate={() => setCodeSheetOpen(true)}
+              paused={gym.paused}
             />
           )}
           {activeTab === 'members' && (
@@ -174,9 +194,12 @@ export function GymOwnerDashboardPage() {
               isLoading={membersQuery.isLoading}
               error={(membersQuery.error as Error | null) ?? null}
               onRetry={() => membersQuery.refetch()}
+              paused={gym.paused}
             />
           )}
-          {activeTab === 'settings' && <SettingsPanel gym={gym} />}
+          {activeTab === 'settings' && (
+            <SettingsPanel gym={gym} paused={gym.paused} />
+          )}
         </div>
 
         <p className="gym-caption mt-2">

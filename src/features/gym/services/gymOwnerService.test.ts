@@ -160,3 +160,36 @@ describe('gymOwnerService.togglePromoCode', () => {
     expect(result.errorCode).toBe('not_gym_owner');
   });
 });
+
+describe('gymOwnerService — subscription_required', () => {
+  it('T-SR-1: generatePromoCode maps subscription_required', async () => {
+    m.rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'subscription_required', code: 'P0001' },
+    });
+    const result = await gymOwnerService.generatePromoCode('gym-1');
+    expect(result.ok).toBe(false);
+    expect(result.errorCode).toBe('subscription_required');
+    expect(result.error).toMatch(/Your plan has ended/i);
+  });
+
+  it('T-SR-2: togglePromoCode maps subscription_required', async () => {
+    m.rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'subscription_required', code: 'P0001' },
+    });
+    const result = await gymOwnerService.togglePromoCode('code-1', false);
+    expect(result.ok).toBe(false);
+    expect(result.errorCode).toBe('subscription_required');
+  });
+
+  it('T-SR-3: updateGym maps subscription_required', async () => {
+    m.rpc.mockResolvedValue({
+      data: null,
+      error: { message: 'subscription_required', code: 'P0001' },
+    });
+    const result = await gymOwnerService.updateGym('gym-1', 'X', 5);
+    expect(result.ok).toBe(false);
+    expect(result.errorCode).toBe('subscription_required');
+  });
+});

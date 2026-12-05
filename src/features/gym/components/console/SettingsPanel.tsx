@@ -5,7 +5,13 @@ import { useToast } from '@/shared/components/Toast';
 import { haptics } from '@/shared/utils/haptics';
 import { gymOwnerService, type OwnedGym } from '../../services/gymOwnerService';
 
-export function SettingsPanel({ gym }: { gym: OwnedGym }) {
+export function SettingsPanel({
+  gym,
+  paused,
+}: {
+  gym: OwnedGym;
+  paused: boolean;
+}) {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [name, setName] = useState(gym.name);
@@ -73,7 +79,8 @@ export function SettingsPanel({ gym }: { gym: OwnedGym }) {
     trimmed.length > 0 &&
     trimmed.length <= 120 &&
     capIsValid &&
-    !mutation.isPending;
+    !mutation.isPending &&
+    !paused;
 
   return (
     <div className="gym-glass">
@@ -91,7 +98,7 @@ export function SettingsPanel({ gym }: { gym: OwnedGym }) {
               setError(null);
             }}
             maxLength={120}
-            disabled={mutation.isPending}
+            disabled={mutation.isPending || paused}
             className="w-full bg-zinc-900/60 border border-zinc-800 rounded-xl px-4 py-3 text-[15px] text-white placeholder:text-zinc-600 focus:border-[#D4FF00] outline-none transition-colors min-h-[44px]"
           />
         </div>
@@ -109,7 +116,7 @@ export function SettingsPanel({ gym }: { gym: OwnedGym }) {
             }}
             min={1}
             placeholder="Unlimited"
-            disabled={mutation.isPending}
+            disabled={mutation.isPending || paused}
             className="w-full bg-zinc-900/60 border border-zinc-800 rounded-xl px-4 py-3 text-[15px] text-white placeholder:text-zinc-600 focus:border-[#D4FF00] outline-none transition-colors min-h-[44px]"
           />
           <p className="gym-caption mt-1">
@@ -125,6 +132,11 @@ export function SettingsPanel({ gym }: { gym: OwnedGym }) {
             <AlertTriangle size={14} className="mt-0.5 shrink-0" />
             <span>{error}</span>
           </div>
+        )}
+        {paused && (
+          <p className="gym-caption">
+            Your plan has ended. Upgrade to Discipline or above to edit gym settings.
+          </p>
         )}
         <button
           type="button"
