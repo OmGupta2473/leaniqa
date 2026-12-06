@@ -5,7 +5,8 @@ import { createPortal } from "react-dom";
 import { AmbiguityIndicator } from '../components/AmbiguityIndicator';
 import '../components/ambiguityIndicator.css';
 import { useAppStore } from "@/app/store";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useLocation } from "react-router-dom";
+import { useScrollLock } from '@/shared/hooks/useScrollLock';
 import { useChatStore } from "@/app/store";
 import { MealSlotRow, formatMacro } from '../components/MealSlotRow';
 import { useNutritionStore } from "../store/nutritionStore";
@@ -345,23 +346,50 @@ export function MealLoggerPage() {
   const { toast } = useToast();
   const { credits, refetch: refetchCredits } = useAiCredits();
   const { data: profile } = useQuery({ queryKey: ["profile"], queryFn: () => profileService.getProfile() });
-  const keyboardOffset = useVisualViewport();
+  // Side-effect hook: writes --vvh and --keyboard-inset to :root on every
+  // visual-viewport change. The modal consumes those CSS variables directly
+  // (see the sizing block below), so we don't need the return value here.
+  useVisualViewport();
   const isKeyboardOpen = useKeyboardOpen();
   const isSubmittingRef = React.useRef(false);
 
-  // Live visual-viewport height, used to bound the modal's max-height so
-  // it fits above the keyboard. Re-evaluated on every render; the hooks
-  // above re-render us whenever the viewport changes.
-  const vvHeight =
-    typeof window !== 'undefined'
-      ? (window.visualViewport?.height ?? window.innerHeight)
-      : 0;
+  // Page-scroll lock while the chat modal is open. Prevents the underlying
+  // page from scrolling when the user drags inside the message list on
+  // iOS Safari / Android Chrome. Restores the previous scroll position on
+  // close.
+  const location = useLocation();
+  useScrollLock(modalOpen);
 
   useEffect(() => {
     if (profile?.id) {
       initializeSession(profile.id);
     }
   }, [profile?.id, initializeSession]);
+
+  // ── Bug 1 fix: reset modal state on unmount ─────────────────────────
+  // The chat modal is controlled by useAppStore.activeModal, which is
+  // Zustand-persisted. Without this cleanup, leaving /meals while the
+  // modal is open and returning via the nav + re-renders the modal in its
+  // open state. Reset only our own slot — do not touch other modals.
+  useEffect(() => {
+    return () => {
+      if (useAppStore.getState().activeModal === 'meal_logger') {
+        useAppStore.getState().setActiveModal(null);
+      }
+    };
+  }, []);
+
+  // ── Escape key closes the modal (desktop accessibility) ─────────────
+  useEffect(() => {
+    if (!modalOpen) return;
+    const handleKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setModalOpen(false);
+      }
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [modalOpen]);
 
   useEffect(() => {
     let cancelled = false;
@@ -1706,35 +1734,60 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
 
 
         </div>
-        {/* ── FLOATING ADD BUTTON ── */}
-        {!isLockedDay && <div className="meal-fab-positioner screen-enter">
-          <div className="meal-fab-container">
+        {/* ── FLOATING ADD BUTTON ──
+         * Deliberately distinct from the bottom-nav + :
+         *   • pill shape (not a circle)
+         *   • white background (nav + is lime)
+         *   • "Log" label beside the icon
+         *   • soft drop shadow
+         *   • positioned above the nav + safe-area inset
+         * Keeps the same aria-label so existing tests still find it.
+         */}
+        {!isLockedDay && (
+          <div
+            className="screen-enter"
+            style={{
+              position: 'fixed',
+              bottom: 'calc(env(safe-area-inset-bottom, 0px) + 96px)',
+              right: '16px',
+              zIndex: 49,
+              pointerEvents: 'auto',
+            }}
+          >
             <button
               onClick={() => setActionSheetOpen(true)}
+              aria-label="Log a meal"
               style={{
-                width: '56px',
-                height: '56px',
-                borderRadius: '50%',
-                background: '#D4FF00',
+                height: '52px',
+                minWidth: '108px',
+                padding: '0 20px 0 16px',
+                borderRadius: '26px',
+                background: '#FFFFFF',
+                color: '#0A0A0A',
                 border: 'none',
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                gap: '8px',
                 cursor: 'pointer',
-                boxShadow: '0 4px 20px rgba(212,255,0,0.35), 0 2px 8px rgba(0,0,0,0.4)',
-                pointerEvents: 'auto',
+                boxShadow: '0 8px 28px rgba(0,0,0,0.4), 0 2px 8px rgba(0,0,0,0.3)',
+                fontFamily: 'inherit',
+                fontSize: '15px',
+                fontWeight: 700,
+                letterSpacing: '-0.01em',
                 transition: 'transform 0.15s ease, box-shadow 0.15s ease',
                 flexShrink: 0,
+                WebkitTapHighlightColor: 'transparent',
               }}
-              onPointerDown={e => { e.currentTarget.style.transform = 'scale(0.92)'; }}
-              onPointerUp={e => { e.currentTarget.style.transform = 'scale(1)'; }}
-              onPointerLeave={e => { e.currentTarget.style.transform = 'scale(1)'; }}
-              aria-label="Log a meal"
+              onPointerDown={(e) => { e.currentTarget.style.transform = 'scale(0.94)'; }}
+              onPointerUp={(e) => { e.currentTarget.style.transform = 'scale(1)'; }}
+              onPointerLeave={(e) => { e.currentTarget.style.transform = 'scale(1)'; }}
             >
-              <Plus size={24} color="#0A0A0A" strokeWidth={2.5} />
+              <Plus size={20} color="#0A0A0A" strokeWidth={2.5} />
+              <span>Log</span>
             </button>
           </div>
-        </div>}
+        )}
 
         {/* ── LOG MEAL MODAL ── */}
         {createPortal(
@@ -1756,24 +1809,23 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
                   onClick={e => e.stopPropagation()}
                   className="meal-modal-content"
                   style={{
-                    // Full-screen modal: fills the fixed inset-0 parent
-                    // (viewport height) so the chat area — which already has
-                    // flex: 1; overflowY: auto — expands to fill everything
-                    // between the header/slot picker and the input, whether
-                    // or not there are chat messages. Inline height +
-                    // maxHeight override the `meal-modal-content` CSS rule
-                    // that was previously leaving ~80px of the page visible.
+                    // Full-screen modal: fills the fixed inset-0 parent so
+                    // the chat area (flex: 1; overflowY: auto) expands to
+                    // fill the available space. When the keyboard is open,
+                    // --vvh (written by useVisualViewport on :root) gives
+                    // the visible height; the 32px shave leaves a small gap
+                    // above the keyboard and the composer is padded by
+                    // --keyboard-inset so it stays reachable. On Android
+                    // with interactive-widget=resizes-content the browser
+                    // reflows natively and --keyboard-inset is 0.
                     height: isKeyboardOpen
-                      ? `${Math.max(240, vvHeight - 32)}px`
+                      ? 'max(240px, calc(var(--vvh, 100dvh) - 32px))'
                       : '100%',
                     maxHeight: isKeyboardOpen
-                      ? `${Math.max(240, vvHeight - 32)}px`
+                      ? 'max(240px, calc(var(--vvh, 100dvh) - 32px))'
                       : '100%',
-                    // Lift the modal above the keyboard (iOS); on Android
-                    // with interactive-widget=resizes-content this is ~0 and
-                    // the browser reflows natively.
                     marginBottom: isKeyboardOpen
-                      ? `${keyboardOffset + 16}px`
+                      ? 'calc(var(--keyboard-inset, 0px) + 16px)'
                       : undefined,
                   }}
                 >
@@ -1870,8 +1922,25 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
                     )}
                   </div>
 
-                  {/* Chat messages */}
-                  <div ref={chatRef} style={{ flex: 1, overflowY: 'auto', padding: '10px 16px', display: 'flex', flexDirection: 'column', gap: '8px', minHeight: '120px' }}>
+                  {/* Chat messages — the ONLY scrolling region of the modal.
+                   * overscroll-behavior: contain stops iOS Safari from
+                   * rubber-banding the page behind the modal when the list
+                   * hits an edge. WebkitOverflowScrolling enables momentum
+                   * scrolling on older iOS; harmless elsewhere. */}
+                  <div
+                    ref={chatRef}
+                    style={{
+                      flex: 1,
+                      overflowY: 'auto',
+                      overscrollBehavior: 'contain',
+                      WebkitOverflowScrolling: 'touch',
+                      padding: '10px 16px',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: '8px',
+                      minHeight: '120px',
+                    } as React.CSSProperties}
+                  >
                     <AnimatePresence>
                       {chat.map((msg, i) => {
                         const isUser = msg.role === "user";
@@ -2159,8 +2228,18 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
                   </div>
 
 
-                  {/* Input row */}
-                  <div className="glass-strong border-t border-[rgba(255,255,255,0.06)] px-4 py-2 pb-[calc(8px+env(safe-area-inset-bottom))]">
+                  {/* Input row — sits above the keyboard on iOS via
+                   * --keyboard-inset, and above the home indicator via
+                   * env(safe-area-inset-bottom). On Android with
+                   * interactive-widget=resizes-content, --keyboard-inset
+                   * is 0 and the browser reflows natively. */}
+                  <div
+                    className="glass-strong border-t border-[rgba(255,255,255,0.06)] px-4 py-2"
+                    style={{
+                      paddingBottom:
+                        'calc(8px + env(safe-area-inset-bottom, 0px) + var(--keyboard-inset, 0px))',
+                    }}
+                  >
                     <div className="flex gap-3 items-center">
 
                       <div className="relative flex-1">
@@ -2172,11 +2251,16 @@ const refundParseCredit = useCallback(async (pm: PendingMeal | null) => {
                           value={input}
                           onChange={e => setInput(e.target.value)}
                           onKeyDown={e => e.key === 'Enter' && handleSend()}
-                          onFocus={(e) => {
-                            const target = e.target;
-                            setTimeout(() => {
-                              target.scrollIntoView({ behavior: 'smooth', block: 'end' });
-                            }, 300);
+                          onFocus={() => {
+                            // With useScrollLock active the page cannot
+                            // scroll, but scrollIntoView on the input would
+                            // still try and can jolt the modal on some
+                            // browsers. Scroll only the chat list instead.
+                            requestAnimationFrame(() => {
+                              if (chatRef.current) {
+                                chatRef.current.scrollTop = chatRef.current.scrollHeight;
+                              }
+                            });
                           }}
                           disabled={!selectedMealSlot}
                         />

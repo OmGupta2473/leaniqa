@@ -163,6 +163,8 @@ function renderPage() {
 
 async function openLogModal() {
   fireEvent.click(screen.getByLabelText('Log a meal'));
+  // The FAB now opens the 4-option action sheet; pick "Type meal" to open the chat.
+  fireEvent.click(await screen.findByText('Type meal'));
   await waitFor(() => expect(screen.getByLabelText('Meal description')).toBeInTheDocument());
 }
 

@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { NavLink, useLocation } from "react-router-dom";
 import { useHasCompletedOnboarding } from '@/shared/hooks/useHasCompletedOnboarding';
-import { motion, AnimatePresence } from "motion/react";
+import { motion } from "motion/react";
 import { haptics } from "@/shared/utils/haptics";
 import { preloadRoute } from '@/router/preload';
 
@@ -23,6 +23,7 @@ const pillItems = navItems.filter((item) => item.id !== "/meals");
 
 export function BottomNav() {
   const { hasCompletedOnboarding } = useHasCompletedOnboarding();
+  const location = useLocation();
 
   return (
     <PerfProfiler id="BottomNav">
@@ -96,12 +97,18 @@ export function BottomNav() {
               onFocus={() => preloadRoute('/meals')}
               onTouchStart={() => preloadRoute('/meals')}
               aria-label="Log meal"
-              title="Log meal"  
+              title="Log meal"
               onClick={(e) => {
                 if (!hasCompletedOnboarding) {
                   e.preventDefault();
-                } else {
-                  haptics.tap();
+                  return;
+                }
+                haptics.tap();
+                // NavLink is a no-op when already on /meals. In that case,
+                // satisfy the "return to top of meals page" behaviour.
+                // Nothing else — this must NEVER open the chat modal.
+                if (location.pathname === '/meals') {
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
                 }
               }}
               className="flex h-14 w-14 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-white ml-3 -translate-y-1.5"

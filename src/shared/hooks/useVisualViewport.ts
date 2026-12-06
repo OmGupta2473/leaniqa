@@ -8,31 +8,34 @@ export function useVisualViewport() {
 
     const visualViewport = window.visualViewport;
 
+    // Write the live visual-viewport height and keyboard inset to CSS vars
+    // on :root so stylesheets (and components using inline styles) can size
+    // themselves without JS: `height: var(--vvh, 100dvh)` and
+    // `margin-bottom: var(--keyboard-inset, 0px)`. This is additive to the
+    // existing return-value API — no caller is affected.
+    const applyCssVariables = (offset: number) => {
+      const vvh = visualViewport.height;
+      const root = document.documentElement;
+      root.style.setProperty('--vvh', `${vvh}px`);
+      root.style.setProperty('--keyboard-inset', `${offset}px`);
+    };
+
     // Keyboard height, computed as the gap between the layout viewport
     // (window.innerHeight) and the visual viewport (visualViewport.height).
     //
-    // This is invariant to page scroll: visualViewport.height does not
-    // change when the user scrolls, only when the visible region shrinks.
-    //
     // Platform behaviour:
-    //   iOS Safari:
-    //     layout viewport does NOT shrink → offset = keyboard height
-    //   Android Chrome (interactive-widget=resizes-content):
-    //     layout viewport DOES shrink → offset = 0, browser reflows natively
-    //   Android Chrome (older / no resizes-content support):
-    //     layout viewport does NOT shrink → offset = keyboard height
-    //
-    // In every case the formula gives the right answer, and the caller
-    // can safely `marginBottom: offset` without knowing the platform.
+    //   iOS Safari: layout viewport does NOT shrink → offset = keyboard height
+    //   Android Chrome (interactive-widget=resizes-content): layout viewport
+    //     DOES shrink → offset = 0, browser reflows natively
+    //   Android Chrome (older): layout viewport does NOT shrink → offset = KH
     const handleResize = () => {
       const offset = Math.max(0, window.innerHeight - visualViewport.height);
       setViewportOffset(offset);
+      applyCssVariables(offset);
     };
 
     visualViewport.addEventListener('resize', handleResize);
     visualViewport.addEventListener('scroll', handleResize);
-    // window.resize covers cases where the visual viewport does not fire
-    // (URL bar collapse, orientation change, some Android quirks).
     window.addEventListener('resize', handleResize);
     window.addEventListener('orientationchange', handleResize);
 
