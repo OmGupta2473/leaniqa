@@ -108,21 +108,33 @@ export function calculateBestStreak(metrics: DbDailyMetric[], predicate: (m: DbD
 }
 
 // Streak Tolerances
-export const STREAK_TOLERANCE_CALORIES = 100;
 export const STREAK_TOLERANCE_PROTEIN = 10;
+
+type GoalType = 'cut' | 'recomp' | 'bulk';
+
+// Calories tolerance bands per goal type. A day counts toward the streak if
+// actual calories fall within [target - under, target + over].
+const CALORIE_BANDS: Record<GoalType, { under: number; over: number }> = {
+  cut:    { under: 150, over: 100 },
+  recomp: { under: 100, over: 100 },
+  bulk:   { under: 100, over: 150 },
+};
+
+// Legacy rows have no goal_type; treat them as 'cut' (the migration default).
+const DEFAULT_GOAL_TYPE: GoalType = 'cut';
 
 export const isDailyGoalMet = (m: DbDailyMetric) => {
   if (m.actual_calories <= 0 || m.actual_protein <= 0) return false;
-  
-  // A streak should represent consistent effort, not mathematical perfection.
-  // We allow a tolerance window to not punish users for being slightly above or below.
-  const isCaloriesOk = 
-    m.actual_calories >= (m.target_calories - STREAK_TOLERANCE_CALORIES) &&
-    m.actual_calories <= (m.target_calories + STREAK_TOLERANCE_CALORIES);
-    
-  // For protein, slight under-eating is okay, and over-eating is also okay 
-  // (we won't penalize going way over on protein as it's generally fine, but we'll accept slightly below).
-  const isProteinOk = 
+
+  const goalType: GoalType = (m.goal_type ?? DEFAULT_GOAL_TYPE) as GoalType;
+  const band = CALORIE_BANDS[goalType] ?? CALORIE_BANDS.cut;
+
+  const isCaloriesOk =
+    m.actual_calories >= (m.target_calories - band.under) &&
+    m.actual_calories <= (m.target_calories + band.over);
+
+  // Slight under-eating is acceptable; over-eating on protein is never penalized.
+  const isProteinOk =
     m.actual_protein >= (m.target_protein - STREAK_TOLERANCE_PROTEIN);
 
   return isCaloriesOk && isProteinOk;

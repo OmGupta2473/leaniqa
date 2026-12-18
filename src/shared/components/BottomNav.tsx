@@ -2,28 +2,26 @@ import React from 'react';
 import { PerfProfiler } from '@/shared/utils/perfDebug';
 import {
   LayoutDashboard,
-  TrendingUp,
+  MessageSquare,
   FileBarChart,
-  Plus
-} from "lucide-react";
-import { NavLink, useLocation } from "react-router-dom";
+  Plus,
+} from 'lucide-react';
+import { NavLink } from 'react-router-dom';
 import { useHasCompletedOnboarding } from '@/shared/hooks/useHasCompletedOnboarding';
-import { motion } from "motion/react";
-import { haptics } from "@/shared/utils/haptics";
+import { motion } from 'motion/react';
+import { haptics } from '@/shared/utils/haptics';
 import { preloadRoute } from '@/router/preload';
+import { useMealLogLauncher } from '@/shared/contexts/MealLogLauncherProvider';
 
 const navItems = [
-  { id: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
-  { id: "/meals", icon: Plus, label: "Log" },
-  { id: "/progress", icon: TrendingUp, label: "Progress" },
-  { id: "/reports", icon: FileBarChart, label: "Reports" },
+  { id: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
+  { id: '/meals', icon: MessageSquare, label: 'Meals' },
+  { id: '/reports', icon: FileBarChart, label: 'Reports' },
 ];
-
-const pillItems = navItems.filter((item) => item.id !== "/meals");
 
 export function BottomNav() {
   const { hasCompletedOnboarding } = useHasCompletedOnboarding();
-  const location = useLocation();
+  const { open, isOpen } = useMealLogLauncher();
 
   return (
     <PerfProfiler id="BottomNav">
@@ -44,7 +42,7 @@ export function BottomNav() {
                 '0 8px 32px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.12), inset 0 -1px 0 rgba(255,255,255,0.04)',
             }}
           >
-            {pillItems.map((item) => (
+            {navItems.map((item) => (
               <NavLink
                 key={item.id}
                 to={item.id}
@@ -54,11 +52,8 @@ export function BottomNav() {
                 aria-label={item.label}
                 title={item.label}
                 onClick={(e) => {
-                  if (!hasCompletedOnboarding) {
-                    e.preventDefault();
-                  } else {
-                    haptics.tap();
-                  }
+                  if (!hasCompletedOnboarding) e.preventDefault();
+                  else haptics.tap();
                 }}
                 className="relative flex h-12 flex-1 flex-col items-center justify-center gap-1 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#D4FF00]"
                 style={{ textDecoration: 'none', WebkitTapHighlightColor: 'transparent' }}
@@ -74,7 +69,9 @@ export function BottomNav() {
                       />
                     )}
                     <item.icon
-                      className={`relative z-10 h-6 w-6 ${isActive ? 'text-white' : 'text-zinc-400'}`}
+                      className={`relative z-10 h-6 w-6 ${
+                        isActive ? 'text-white' : 'text-zinc-400'
+                      }`}
                       strokeWidth={isActive ? 2.2 : 1.8}
                     />
                     <span
@@ -91,36 +88,27 @@ export function BottomNav() {
           </div>
 
           <motion.div whileTap={{ scale: 0.94 }} className="shrink-0">
-            <NavLink
-              to="/meals"
-              onMouseEnter={() => preloadRoute('/meals')}
-              onFocus={() => preloadRoute('/meals')}
-              onTouchStart={() => preloadRoute('/meals')}
+            <button
+              type="button"
+              onClick={() => {
+                if (!hasCompletedOnboarding) return;
+                haptics.tap();
+                open();
+              }}
               aria-label="Log meal"
               title="Log meal"
-              onClick={(e) => {
-                if (!hasCompletedOnboarding) {
-                  e.preventDefault();
-                  return;
-                }
-                haptics.tap();
-                // NavLink is a no-op when already on /meals. In that case,
-                // satisfy the "return to top of meals page" behaviour.
-                // Nothing else — this must NEVER open the chat modal.
-                if (location.pathname === '/meals') {
-                  window.scrollTo({ top: 0, behavior: 'smooth' });
-                }
-              }}
+              aria-haspopup="dialog"
+              aria-expanded={isOpen}
               className="flex h-14 w-14 items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-white ml-3 -translate-y-1.5"
               style={{
-                textDecoration: 'none',
                 WebkitTapHighlightColor: 'transparent',
                 background: '#D4FF00',
-                boxShadow: '0 8px 32px rgba(0,0,0,0.5), 0 0 24px rgba(212,255,0,0.35)',
+                boxShadow:
+                  '0 8px 32px rgba(0,0,0,0.5), 0 0 24px rgba(212,255,0,0.35)',
               }}
             >
               <Plus className="h-7 w-7 text-[#0A0A0A]" strokeWidth={2.5} />
-            </NavLink>
+            </button>
           </motion.div>
         </div>
       </nav>

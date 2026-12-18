@@ -9,7 +9,8 @@ vi.mock('@/shared/utils/supabase', () => ({
 import { gymOwnerService } from './gymOwnerService';
 
 beforeEach(() => {
-  vi.clearAllMocks();
+  m.rpc.mockReset();
+  m.from.mockReset();
 });
 
 describe('gymOwnerService.getMemberDetail', () => {
@@ -191,5 +192,24 @@ describe('gymOwnerService — subscription_required', () => {
     const result = await gymOwnerService.updateGym('gym-1', 'X', 5);
     expect(result.ok).toBe(false);
     expect(result.errorCode).toBe('subscription_required');
+  });
+
+  });
+
+describe('gymOwnerService — co-owner invite errors', () => {
+  it.each([
+    ['coowner_exists'],
+    ['not_gym_owner'],
+    ['subscription_required'],
+  ])('createCoOwnerInvite maps %s', async (code) => {
+    m.rpc.mockResolvedValue({
+      data: null,
+      error: { message: code, code: 'P0001' },
+    });
+    const res = await gymOwnerService.createCoOwnerInvite('gym-1');
+    expect(m.rpc).toHaveBeenCalledTimes(1);
+    expect(res.ok).toBe(false);
+    expect(res.errorCode).toBe(code);
+    expect(res.error).toBeTruthy();
   });
 });

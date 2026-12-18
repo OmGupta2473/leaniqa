@@ -7,28 +7,22 @@ import { MemoryRouter } from 'react-router-dom';
 const m = vi.hoisted(() => ({
   hapticsTap: vi.fn(),
   preloadRoute: vi.fn(),
-  scrollTo: vi.fn(),
+  openMock: vi.fn(),
 }));
 
-vi.mock('@/shared/utils/haptics', () => ({
-  haptics: { tap: m.hapticsTap },
-}));
-
-vi.mock('@/router/preload', () => ({
-  preloadRoute: m.preloadRoute,
-}));
-
+vi.mock('@/shared/utils/haptics', () => ({ haptics: { tap: m.hapticsTap } }));
+vi.mock('@/router/preload', () => ({ preloadRoute: m.preloadRoute }));
 vi.mock('@/shared/hooks/useHasCompletedOnboarding', () => ({
   useHasCompletedOnboarding: () => ({ hasCompletedOnboarding: true }),
 }));
-
 vi.mock('@/shared/utils/perfDebug', () => ({
   PerfProfiler: ({ children }: { children: React.ReactNode }) => <>{children}</>,
 }));
+vi.mock('@/shared/contexts/MealLogLauncherProvider', () => ({
+  useMealLogLauncher: () => ({ open: m.openMock, isOpen: false }),
+}));
 
 import { BottomNav } from './BottomNav';
-import { useAppStore } from '@/app/store';
-import { useChatStore } from '@/app/store';
 
 function renderAt(path: string) {
   return render(
@@ -40,41 +34,30 @@ function renderAt(path: string) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  m.scrollTo.mockReset();
-  useAppStore.setState({ activeModal: null });
-  useChatStore.setState({ chatHistory: [], userId: null, dateKey: null });
-  // jsdom's window.scrollTo is a no-op stub by default.
-  window.scrollTo = m.scrollTo as unknown as typeof window.scrollTo;
 });
 
-afterEach(() => {
-  cleanup();
-});
+afterEach(() => cleanup());
 
-describe('BottomNav — nav + behaviour', () => {
-  it('scrolls to top and does NOT open the chat modal when already on /meals', () => {
-    renderAt('/meals');
-    const plus = screen.getByLabelText('Log meal');
-    fireEvent.click(plus);
-    expect(m.scrollTo).toHaveBeenCalledWith({ top: 0, behavior: 'smooth' });
-    expect(useAppStore.getState().activeModal).toBeNull();
-    expect(useChatStore.getState().chatHistory).toHaveLength(0);
+describe('BottomNav', () => {
+  it('shows Dashboard, Meals, Reports tabs', () => {
+    renderAt('/dashboard');
+    expect(screen.getByLabelText('Dashboard')).toBeInTheDocument();
+    expect(screen.getByLabelText('Meals')).toBeInTheDocument();
+    expect(screen.getByLabelText('Reports')).toBeInTheDocument();
+    expect(screen.queryByLabelText('Progress')).not.toBeInTheDocument();
   });
 
-  it('fires haptics.tap() on nav + press', () => {
+  it('Meals tab links to /meals', () => {
     renderAt('/dashboard');
-    const plus = screen.getByLabelText('Log meal');
-    fireEvent.click(plus);
-    expect(m.hapticsTap).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText('Meals')).toHaveAttribute('href', '/meals');
   });
 
-  it('does NOT scroll when navigating from a different route (NavLink will route)', () => {
+  it('+ opens the meal sheet and does not navigate', () => {
     renderAt('/dashboard');
     const plus = screen.getByLabelText('Log meal');
+    expect(plus.tagName).toBe('BUTTON');
+    expect(plus).toHaveAttribute('aria-haspopup', 'dialog');
     fireEvent.click(plus);
-    // scrollTo is only for the already-on-/meals case.
-    expect(m.scrollTo).not.toHaveBeenCalled();
-    // Never touches modal state regardless of route.
-    expect(useAppStore.getState().activeModal).toBeNull();
+    expect(m.openMock).toHaveBeenCalledTimes(1);
   });
 });

@@ -74,6 +74,8 @@ export interface DbDailyMetric {
   target_protein: number;
   actual_protein: number;
   score: number;
+  /** Goals are per-day: a row keeps the goal live when it was written. */
+  goal_type?: 'cut' | 'recomp' | 'bulk' | null;
 }
 
 export interface WeeklyDaySummary {

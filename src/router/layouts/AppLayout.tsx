@@ -6,6 +6,7 @@ import { BottomNav } from '@/shared/components/BottomNav';
 import { Header } from '@/shared/components/Header';
 import { ReactNode } from 'react';
 import { useKeyboardOpen, useVisualViewport } from '@/shared/hooks/useVisualViewport';
+import { MealLogLauncherProvider } from '@/shared/contexts/MealLogLauncherProvider';
 
 interface AppLayoutProps {
   children?: ReactNode;
@@ -18,6 +19,7 @@ export function AppLayout({ children }: AppLayoutProps) {
 
   return (
     <PerfProfiler id="AppLayout">
+    <MealLogLauncherProvider>
     <div className="flex w-full min-h-screen bg-[var(--color-bg-base)]">
       {/* ── Desktop/tablet sidebar ── */}
       <aside className="hidden md:block w-[240px] flex-shrink-0">
@@ -51,6 +53,7 @@ export function AppLayout({ children }: AppLayoutProps) {
         )}
       </main>
     </div>
+    </MealLogLauncherProvider>
   </PerfProfiler>
   );
 }

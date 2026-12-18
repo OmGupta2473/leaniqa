@@ -9,7 +9,6 @@ import { cn } from "@/shared/utils/utils";
 import {
   LayoutDashboard,
   MessageSquare,
-  TrendingUp,
   FileBarChart,
   CreditCard,
   LogOut,
@@ -25,7 +24,6 @@ import { preloadRoute } from '@/router/preload';
 const navItems = [
   { id: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
   { id: "/meals", icon: MessageSquare, label: "Meals", dot: true },
-  { id: "/progress", icon: TrendingUp, label: "Progress" },
   { id: "/reports", icon: FileBarChart, label: "Reports" },
 ];
 

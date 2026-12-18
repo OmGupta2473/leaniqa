@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
+import { useAuthSession } from '@/router/useAuthSession';
 import { motion, MotionConfig, AnimatePresence } from 'motion/react';
 import {
   AlertTriangle,
@@ -26,6 +27,15 @@ export function GymOwnerMemberDetailPage() {
   const { gymId, memberId } = useParams<{ gymId: string; memberId: string }>();
   const isOnline = useNetworkConnectivity();
   const [tab, setTab] = useState<Tab>('meals');
+  const { session } = useAuthSession();
+
+  // Self-guard: if the caller tries to open their own member detail page,
+  // bounce to /meals. Admin views of "self" don't make sense here — that's
+  // what the Meals page is for.
+  if (session?.user?.id && memberId && session.user.id === memberId) {
+    navigate('/meals', { replace: true });
+    return null;
+  }
 
   const detailQuery = useQuery({
     queryKey: ['gymMemberDetail', gymId, memberId],

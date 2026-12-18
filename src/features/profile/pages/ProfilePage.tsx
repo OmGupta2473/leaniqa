@@ -7,17 +7,17 @@ import { profileService } from '../services/profileService';
 import { useToast } from '@/shared/components/Toast';
 import { useAuthSession } from '@/router/useAuthSession';
 import { useState, useMemo, useEffect } from 'react';
-import { ChevronLeft, LogOut, AlertTriangle, TrendingDown, TrendingUp, Target, Lock } from 'lucide-react';
+import { ChevronLeft, LogOut, AlertTriangle, TrendingDown, TrendingUp, Target } from 'lucide-react';
 import '@/features/gym/styles/gymOwner.css';
 import { CreateGymCard } from '@/features/gym/components/CreateGymCard';
 import { useCalculatedProfile } from '@/shared/hooks/useCalculatedProfile';
-import { computeProjection } from '@/shared/utils/projectionEngine';
+
 import { computeMaintenancePlan } from '@/shared/utils/paceEngine';
 import { motion, AnimatePresence } from 'motion/react';
 import { authService } from '@/features/auth/services/authService';
 import { haptics } from '@/shared/utils/haptics';
 import { subscriptionService } from '@/features/pricing/services/subscriptionService';
-import { useEntitlements } from '@/features/pricing/hooks/useEntitlements';
+
 import { EditProfileModal } from '../components/EditProfileModal';
 import { EditNutritionModal } from '../components/EditNutritionModal';
 import { CancelRenewalSheet } from '@/features/pricing/components/CancelRenewalSheet';
@@ -147,7 +147,6 @@ export function ProfilePage() {
   const { data: goal } = useQuery({ queryKey: ['goal'], queryFn: () => profileService.getGoal() });
 
   const { profileData: calculated } = useCalculatedProfile();
-  const { entitlements } = useEntitlements();
   const { data: subscription } = useQuery({
     queryKey: ['subscription'],
     queryFn: () => subscriptionService.getSubscriptionStatus()
@@ -213,7 +212,6 @@ export function ProfilePage() {
   const { name, gender, age, activityLevel, dailyCalorieGoal, targetMacros, proteinMid } = calculated;
 
   const targetCalories = Math.round(dailyCalorieGoal ?? 0);
-  const maintenanceKcal = Math.round(profile?.maintenance_kcal ?? 0);
   const goalType = goal?.goal_type;
 
   const maintenance = useMemo(() => {
@@ -227,38 +225,6 @@ export function ProfilePage() {
       return null;
     }
   }, [profile?.weight, profile?.maintenance_kcal]);
-
-  // Projected Progress — pure math from the shared projection engine (cbd0960).
-  // Falls back to null (and a "Complete your plan" message) when the plan is
-  // incomplete or inputs are missing, so computeProjection never throws here.
-  const projection = useMemo(() => {
-    if (!profile || !goal || !goalType || !profile.weight || !maintenanceKcal || !targetCalories) {
-      return null;
-    }
-    return computeProjection({
-      weightKg: profile.weight,
-      targetWeightKg: goal.target_weight ?? null,
-      goalType,
-      dailyCalorieTarget: targetCalories,
-      maintenanceKcal,
-    });
-  }, [profile, goal, goalType, maintenanceKcal, targetCalories]);
-
-  const markers = useMemo(() => {
-    if (!projection) return [];
-    const now = projection.projectionPoints[0].estimatedWeightKg;
-    const w8 = projection.projectionPoints[1].estimatedWeightKg;
-    const w12 = projection.projectionPoints[2].estimatedWeightKg;
-    const goalWeight = goal?.target_weight ?? w12; // fallback to 12-week weight
-    return [
-      { label: 'Now', value: `${now.toFixed(1)} kg` },
-      { label: '8 wks', value: `${w8.toFixed(1)} kg` },
-      { label: '12 wks', value: `${w12.toFixed(1)} kg` },
-      { label: 'Goal', value: `${goalWeight.toFixed(1)} kg` },
-    ];
-  }, [projection, goal]);
-
-  const maxWeeks = 12;
 
   const goalLabel = goalType === 'cut' ? 'Lose Fat'
     : goalType === 'recomp' ? 'Recomp'
@@ -483,76 +449,7 @@ export function ProfilePage() {
                 </div>
               </section>
             )}
-            {/* Card 2 — Projected Progress (NEW) */}
-            <section className="rounded-2xl border border-zinc-800/60 bg-zinc-900/40 p-[clamp(0.75rem,2dvh,1.25rem)]">
-              <div className="flex items-center justify-between mb-[clamp(0.5rem,1.4dvh,0.75rem)]">
-                <div className="text-[clamp(0.65rem,1.7dvh,0.78rem)] uppercase tracking-wider text-zinc-500">
-                  Projected progress
-                </div>
-                <button
-                  onClick={() => navigate('/science')}
-                  className="text-[clamp(0.68rem,1.75dvh,0.8rem)] text-zinc-500 hover:text-[#D4FF00]"
-                >
-                  How? ›
-                </button>
-              </div>
 
-              {entitlements.projections === 'none' ? (
-                <div className="flex flex-col items-center justify-center py-6 text-center">
-                  <div className="w-10 h-10 rounded-full bg-[rgba(255,255,255,0.04)] flex items-center justify-center mb-3">
-                    <Lock size={16} className="text-zinc-500" />
-                  </div>
-                  <p className="text-[13px] text-zinc-500 mb-3 max-w-[200px]">
-                    Upgrade to see your projected progress.
-                  </p>
-                  <button
-                    onClick={() => navigate('/pricing')}
-                    className="text-[13px] font-semibold text-[#D4FF00] hover:underline"
-                  >
-                    View plans ›
-                  </button>
-                </div>
-              ) : projection ? (
-                <>
-                  <div className="text-[clamp(0.75rem,2dvh,0.9rem)] text-zinc-300 mb-[clamp(0.6rem,1.6dvh,0.9rem)] md:text-base">
-                    {projection.summary}
-                  </div>
-
-                  {/* Horizontal visual timeline */}
-                  <div className="relative">
-                    <div className="absolute top-3 left-2 right-2 h-[2px] bg-zinc-800 rounded-full" />
-                    <div
-                      className="absolute top-3 left-2 h-[2px] bg-[#D4FF00] rounded-full transition-all"
-                      style={{ width: `calc(${(100 * 12) / maxWeeks}% - 4px)` }}
-                    />
-
-                    <div className="relative grid grid-cols-4 gap-1 md:gap-4 md:py-2">
-                      {markers.map((m, i) => (
-                        <div key={i} className="flex flex-col items-center text-center">
-                          <div className={`w-2.5 h-2.5 rounded-full ${i === 0 ? 'bg-[#D4FF00] shadow-[0_0_8px_#D4FF00]' : 'bg-zinc-600 border-2 border-zinc-900'} z-10`} />
-                          <div className="mt-2 text-[clamp(0.6rem,1.55dvh,0.72rem)] uppercase tracking-wider text-zinc-500">
-                            {m.label}
-                          </div>
-                          <div className="text-[clamp(0.72rem,1.85dvh,0.85rem)] font-semibold text-white tabular-nums">
-                            {m.value}
-                          </div>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  {projection.rateCapped && (
-                    <div className="mt-[clamp(0.5rem,1.4dvh,0.75rem)] text-[clamp(0.65rem,1.65dvh,0.75rem)] text-amber-400/80 leading-snug">
-                      Your {projection.weeklyChangeKg < 0 ? 'deficit' : 'surplus'} was capped at {projection.weeklyChangeKg < 0 ? '0.7%' : '0.35%'} of bodyweight per week to {projection.weeklyChangeKg < 0 ? 'preserve muscle' : 'keep the gain lean'}.
-                    </div>
-                  )}
-                </>
-              ) : (
-                <div className="text-[clamp(0.75rem,2dvh,0.9rem)] text-zinc-500">
-                  Complete your plan to see projections.
-                </div>
-              )}
-            </section>
             {/* Card 3 — Your Details */}
             <section className="rounded-2xl border border-zinc-800/60 bg-zinc-900/40 p-[clamp(0.75rem,2dvh,1.25rem)]">
               <div className="flex items-center justify-between mb-[clamp(0.5rem,1.4dvh,0.75rem)]">

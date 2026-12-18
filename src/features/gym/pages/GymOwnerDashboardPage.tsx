@@ -15,7 +15,10 @@ import {
   type OwnedGym,
   type PromoCodeRow,
   type GymMember,
+  type GymTeamMember,
 } from '../services/gymOwnerService';
+import { useGymRole } from '../hooks/useGymRole';
+import { useAuthSession } from '@/router/useAuthSession';
 import { useNetworkConnectivity } from '@/shared/hooks/useNetworkConnectivity';
 import { ScreenSkeleton } from '@/shared/components/ScreenSkeleton';
 import '../styles/gymOwner.css';
@@ -74,6 +77,17 @@ export function GymOwnerDashboardPage() {
     refetchOnWindowFocus: true,
   });
   const members: GymMember[] = membersQuery.data ?? [];
+
+  const teamQuery = useQuery({
+    queryKey: ['gymTeam', gym?.id],
+    queryFn: () => gymOwnerService.getGymTeam(gym!.id),
+    enabled: !!gym,
+  });
+  const team: GymTeamMember[] = teamQuery.data ?? [];
+
+  const { session } = useAuthSession();
+  const currentUserId = session?.user?.id;
+  const role = useGymRole(gym?.id);
 
   const [isCodeSheetOpen, setCodeSheetOpen] = useState(false);
 
@@ -174,6 +188,7 @@ export function GymOwnerDashboardPage() {
               codes={codes}
               onGenerateCode={() => setCodeSheetOpen(true)}
               paused={gym.paused}
+              team={team}
             />
           )}
           {activeTab === 'codes' && (
@@ -185,6 +200,8 @@ export function GymOwnerDashboardPage() {
               onRetry={() => codesQuery.refetch()}
               onGenerate={() => setCodeSheetOpen(true)}
               paused={gym.paused}
+              role={role}
+              team={team}
             />
           )}
           {activeTab === 'members' && (
@@ -195,10 +212,13 @@ export function GymOwnerDashboardPage() {
               error={(membersQuery.error as Error | null) ?? null}
               onRetry={() => membersQuery.refetch()}
               paused={gym.paused}
+              team={team}
+              role={role}
+              currentUserId={currentUserId}
             />
           )}
           {activeTab === 'settings' && (
-            <SettingsPanel gym={gym} paused={gym.paused} />
+            <SettingsPanel gym={gym} paused={gym.paused} role={role} team={team} />
           )}
         </div>
 

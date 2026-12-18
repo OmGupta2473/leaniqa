@@ -103,12 +103,7 @@ function EditProfileModalInner({ onClose, profileData, goalData }: Omit<EditProf
   const [diet, setDiet] = useState<'veg' | 'egg' | 'nonveg' | null>(
     profileData?.dietary_preference ?? null,
   );
-  const [targetWeight, setTargetWeight] = useState(
-    goalData?.target_weight != null ? String(goalData.target_weight) : '',
-  );
-  const [targetDate, setTargetDate] = useState(
-    goalData?.target_date ? String(goalData.target_date).slice(0, 10) : '',
-  );
+
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -172,10 +167,7 @@ function EditProfileModalInner({ onClose, profileData, goalData }: Omit<EditProf
     if (!Number.isFinite(n)) return 65;
     return Math.max(30, Math.min(200, Math.round(n)));
   })();
-  const parsedTargetWeight =
-    targetWeight.trim() !== '' && !Number.isNaN(Number(targetWeight))
-      ? Number(targetWeight)
-      : null;
+
 
   const isValid =
     name.trim().length > 0 &&
@@ -258,16 +250,17 @@ function EditProfileModalInner({ onClose, profileData, goalData }: Omit<EditProf
 
       await profileService.upsertProfile(profilePayload);
 
-      const goalPayload: any = {
-        target_weight: parsedTargetWeight,
-        target_date: targetDate?.trim() ? targetDate : null,
-      };
+      // Goal target fields (target_weight / target_date) are no longer edited
+      // here — only the cut-pace fields are still written. For recomp / bulk
+      // goals pacePlan is null, so nothing needs updating in the goals table
+      // from this modal; the profile upsert above already carries the new
+      // maintenance/targets.
       if (pacePlan) {
-        goalPayload.cut_pace = pacePlan.pace;
-        goalPayload.deficit_kcal = pacePlan.deficitKcal;
+        await profileService.upsertGoal({
+          cut_pace: pacePlan.pace,
+          deficit_kcal: pacePlan.deficitKcal,
+        });
       }
-
-      await profileService.upsertGoal(goalPayload);
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['profile'] });
@@ -450,32 +443,7 @@ function EditProfileModalInner({ onClose, profileData, goalData }: Omit<EditProf
             </div>
           </section>
 
-          {/* Goal Target Section */}
-          <section className="space-y-3 pb-2">
-            <div className={GROUP_LABEL_CLASS}>Goal Target (Optional)</div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-[12px] font-medium text-zinc-400 mb-1.5 block">Target Weight (kg)</label>
-                <input
-                  value={targetWeight}
-                  onChange={(e) => setTargetWeight(e.target.value.replace(/[^0-9.]/g, ''))}
-                  placeholder="e.g. 65"
-                  inputMode="decimal"
-                  className={INPUT_CLASS}
-                />
-              </div>
-              <div>
-                <label className="text-[12px] font-medium text-zinc-400 mb-1.5 block">Target Date</label>
-                <input
-                  type="date"
-                  value={targetDate}
-                  onChange={(e) => setTargetDate(e.target.value)}
-                  className={INPUT_CLASS}
-                  style={{ colorScheme: 'dark' }}
-                />
-              </div>
-            </div>
-          </section>
+
         </div>
 
         {/* Footer */}

@@ -64,10 +64,7 @@ export function AwardsPage() {
     queryFn: () => reportService.getDailyMetrics() 
   });
   
-  const { data: dbUserStreak } = useQuery({ 
-    queryKey: ["userStreak"], 
-    queryFn: () => import('@/features/awards/services/awardService').then(m => m.awardService.getUserStreak()) 
-  });
+
   
   const { data: dbUserAwards = [] } = useQuery({ 
     queryKey: ["userAwards"], 
@@ -96,8 +93,8 @@ export function AwardsPage() {
     queryFn: () => profileService.getProfile(),
   });
 
-  const currentStreak = dbUserStreak?.current_streak ?? calculateCurrentDailyStreak(metrics);
-  const bestStreak = dbUserStreak?.highest_streak ?? calculateBestDailyStreak(metrics);
+  const currentStreak = calculateCurrentDailyStreak(metrics);
+  const bestStreak = calculateBestDailyStreak(metrics);
 
   const todayMetric = metrics.find(m => toUtcDay(m.date) === toUtcDay(new Date()));
   const todayMet = todayMetric ? isDailyGoalMet(todayMetric) : false;

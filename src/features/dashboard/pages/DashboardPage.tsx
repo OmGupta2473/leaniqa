@@ -22,6 +22,7 @@ import { getMealSuggestions } from "@/features/nutrition/utils/mealSuggestionEng
 import { useMemo } from "react";
 
 import { DashboardSkeleton } from "@/shared/components/Skeletons";
+import { useMealLogLauncher } from '@/shared/contexts/MealLogLauncherProvider';
 
 const AnimatedNumber = memo(function AnimatedNumber({
   value,
@@ -87,6 +88,7 @@ const AnimatedNumber = memo(function AnimatedNumber({
 
 export function DashboardPage() {
   const { session } = useAuthSession();
+  const { open } = useMealLogLauncher();
   const { data: metrics = [] } = useQuery({ queryKey: ["dailyMetrics"], queryFn: () => reportService.getDailyMetrics() });
   const currentStreak = calculateCurrentDailyStreak(metrics);
   
@@ -129,7 +131,6 @@ export function DashboardPage() {
 
   const name = profileData?.name || "User";
   const weightKg = profileData?.weightKg || 0;
-  const targetWeightKg = profileData?.targetWeightKg || 0;
   const currentBf = profileData?.currentBodyFatPct || 0;
   const targetBf = profileData?.targetBodyFatPct || 0;
 
@@ -173,6 +174,7 @@ const ringCircumference = 2 * Math.PI * 42;
 
   return (
     <PerfProfiler id="DashboardPage">
+      <>
       <div className="page-enter px-4 pb-[calc(80px+env(safe-area-inset-bottom))] pt-6 space-y-4">
         
         {/* Header */}
@@ -348,21 +350,18 @@ const ringCircumference = 2 * Math.PI * 42;
               <motion.div 
                 whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}
                 onClick={() => navigate('/progress')}
-                className="rounded-[24px] p-5 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)] shadow-sm backdrop-blur-xl cursor-pointer flex flex-col justify-between h-[140px]"
+                className="rounded-[24px] p-5 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)] shadow-sm backdrop-blur-xl cursor-pointer flex flex-col justify-start h-[140px]"
               >
                 <div className="flex justify-between items-start mb-2">
                   <div className="text-[11px] font-bold text-[rgba(235,235,245,0.5)] tracking-widest uppercase">Weight</div>
                   <Activity size={16} className="text-[#378ADD]" />
                 </div>
-                <div>
-                  <div className="flex items-baseline gap-1 mb-1">
+                <div className="mt-2">
+                  <div className="flex items-baseline gap-1">
                     <span className="text-[24px] font-bold tracking-tighter text-white leading-none">
                       {weightKg > 0 ? weightKg : '--'}
                     </span>
                     <span className="text-[14px] font-semibold text-[rgba(235,235,245,0.4)]">kg</span>
-                  </div>
-                  <div className="text-[12px] font-medium text-[rgba(235,235,245,0.5)] tracking-tight">
-                    Target: {targetWeightKg ? Number(targetWeightKg).toFixed(1) : '--'} kg
                   </div>
                 </div>
               </motion.div>
@@ -430,8 +429,54 @@ const ringCircumference = 2 * Math.PI * 42;
           </>
         )}
 
+        
       </div>
-      
-      </PerfProfiler>
+
+      {/* FLOATING LOG BUTTON — sibling of the page-enter div, so position:fixed
+          anchors to the viewport (not the transformed page-enter ancestor).
+          Stays pinned while the page scrolls. */}
+      <div
+        className="fixed z-40 right-4 md:right-6 bottom-[calc(env(safe-area-inset-bottom,0px)+96px)] md:bottom-6"
+        style={{ pointerEvents: 'auto' }}
+      >
+        <button
+          type="button"
+          onClick={(e) => {
+            e.stopPropagation();
+            open();
+          }}
+          aria-label="Log a meal"
+          style={{
+            height: '52px',
+            minWidth: '108px',
+            padding: '0 20px 0 16px',
+            borderRadius: '26px',
+            background: '#FFFFFF',
+            color: '#0A0A0A',
+            border: 'none',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: '8px',
+            cursor: 'pointer',
+            boxShadow: '0 8px 28px rgba(0,0,0,0.4), 0 2px 8px rgba(0,0,0,0.3)',
+            fontFamily: 'inherit',
+            fontSize: '15px',
+            fontWeight: 700,
+            letterSpacing: '-0.01em',
+            transition: 'transform 0.15s ease, box-shadow 0.15s ease',
+            flexShrink: 0,
+            WebkitTapHighlightColor: 'transparent',
+          }}
+          onPointerDown={(e) => { e.currentTarget.style.transform = 'scale(0.94)'; }}
+          onPointerUp={(e) => { e.currentTarget.style.transform = 'scale(1)'; }}
+          onPointerLeave={(e) => { e.currentTarget.style.transform = 'scale(1)'; }}
+        >
+          <Plus size={20} color="#0A0A0A" strokeWidth={2.5} />
+          <span>Log</span>
+        </button>
+      </div>
+      </>
+    </PerfProfiler>
   );
 }

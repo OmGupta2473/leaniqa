@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { 
   toUtcDay, 
   calculateCurrentDailyStreak,
-  calculateBestDailyStreak
+  calculateBestDailyStreak,
+  isDailyGoalMet,
 } from './streaks';
 import type { DbDailyMetric } from '@/shared/types/supabase';
 
@@ -92,6 +93,47 @@ describe('streaks', () => {
       ];
       const best = calculateBestDailyStreak(metrics);
       expect(best).toBe(2);
+    });
+  });
+
+  describe('isDailyGoalMet — goal-aware calorie bands', () => {
+    const base = (overrides: Partial<DbDailyMetric>): DbDailyMetric => ({
+      id: '1', user_id: '1', date: '2026-01-01',
+      target_calories: 2000, actual_calories: 2000,
+      target_protein: 150, actual_protein: 150,
+      score: 0,
+      ...overrides,
+    });
+
+    it('cut: allows 150 under and 100 over', () => {
+      expect(isDailyGoalMet(base({ goal_type: 'cut', actual_calories: 1850 }))).toBe(true);
+      expect(isDailyGoalMet(base({ goal_type: 'cut', actual_calories: 1849 }))).toBe(false);
+      expect(isDailyGoalMet(base({ goal_type: 'cut', actual_calories: 2100 }))).toBe(true);
+      expect(isDailyGoalMet(base({ goal_type: 'cut', actual_calories: 2101 }))).toBe(false);
+    });
+
+    it('bulk: allows 100 under and 150 over', () => {
+      expect(isDailyGoalMet(base({ goal_type: 'bulk', actual_calories: 1900 }))).toBe(true);
+      expect(isDailyGoalMet(base({ goal_type: 'bulk', actual_calories: 1899 }))).toBe(false);
+      expect(isDailyGoalMet(base({ goal_type: 'bulk', actual_calories: 2150 }))).toBe(true);
+      expect(isDailyGoalMet(base({ goal_type: 'bulk', actual_calories: 2151 }))).toBe(false);
+    });
+
+    it('recomp: symmetric ±100', () => {
+      expect(isDailyGoalMet(base({ goal_type: 'recomp', actual_calories: 1900 }))).toBe(true);
+      expect(isDailyGoalMet(base({ goal_type: 'recomp', actual_calories: 2100 }))).toBe(true);
+      expect(isDailyGoalMet(base({ goal_type: 'recomp', actual_calories: 1899 }))).toBe(false);
+      expect(isDailyGoalMet(base({ goal_type: 'recomp', actual_calories: 2101 }))).toBe(false);
+    });
+
+    it('protein: -10 g tolerance regardless of goal', () => {
+      expect(isDailyGoalMet(base({ goal_type: 'cut', actual_protein: 140 }))).toBe(true);
+      expect(isDailyGoalMet(base({ goal_type: 'cut', actual_protein: 139 }))).toBe(false);
+    });
+
+    it('missing goal_type falls back to cut', () => {
+      expect(isDailyGoalMet(base({ goal_type: undefined, actual_calories: 1850 }))).toBe(true);
+      expect(isDailyGoalMet(base({ goal_type: undefined, actual_calories: 1849 }))).toBe(false);
     });
   });
 });

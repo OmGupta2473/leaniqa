@@ -78,9 +78,22 @@ export interface MemberWeeklyReportRow {
   confidence: string;
 }
 
+export interface GymTeamMember {
+  userId: string;
+  name: string;
+  role: 'owner' | 'coowner';
+}
+
 export type GymOwnerErrorCode =
   | 'not_authenticated'
   | 'not_gym_owner'
+  | 'not_gym_admin'
+  | 'not_coowner'
+  | 'coowner_exists'
+  | 'invalid_or_expired'
+  | 'cannot_be_owner'
+  | 'already_member'
+  | 'already_coowner'
   | 'invalid_range'
   | 'member_not_shareable'
   | 'member_not_found'
@@ -389,6 +402,50 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
    * well-defined state, not an error). RPC errors are mapped like the rest
    * of this service.
    */
+  async getGymTeam(gymId: string): Promise<GymTeamMember[]> {
+    const { data, error } = await supabase.rpc('get_gym_team', { p_gym_id: gymId });
+    if (error) {
+      console.error('[gymOwnerService] getGymTeam', error.code, error.message);
+      return [];
+    }
+    const rows = (data ?? []) as Array<{ user_id: string; name: string; role: string }>;
+    return rows.map((r) => ({
+      userId: r.user_id,
+      name: r.name,
+      role: r.role as 'owner' | 'coowner',
+    }));
+  },
+
+  async createCoOwnerInvite(gymId: string): Promise<GymOwnerResult<{ code: string }>> {
+    const { data, error } = await supabase.rpc('create_coowner_invite', { p_gym_id: gymId });
+    if (error) return mapRpcError(error);
+    return { ok: true, data: { code: data as string } };
+  },
+
+  async revokeCoOwnerInvite(gymId: string): Promise<GymOwnerResult<void>> {
+    const { error } = await supabase.rpc('revoke_coowner_invite', { p_gym_id: gymId });
+    if (error) return mapRpcError(error);
+    return { ok: true };
+  },
+
+  async removeCoOwner(gymId: string): Promise<GymOwnerResult<void>> {
+    const { error } = await supabase.rpc('remove_coowner', { p_gym_id: gymId });
+    if (error) return mapRpcError(error);
+    return { ok: true };
+  },
+
+  async leaveAsCoOwner(gymId: string): Promise<GymOwnerResult<void>> {
+    const { error } = await supabase.rpc('leave_as_coowner', { p_gym_id: gymId });
+    if (error) return mapRpcError(error);
+    return { ok: true };
+  },
+
+  async redeemCoOwnerInvite(code: string): Promise<GymOwnerResult<void>> {
+    const { error } = await supabase.rpc('redeem_coowner_invite', { p_code: code });
+    if (error) return mapRpcError(error);
+    return { ok: true };
+  },
+
   async getMemberDetail(
     gymId: string,
     memberId: string,
@@ -445,6 +502,13 @@ function mapRpcError(error: { message?: string; code?: string }): GymOwnerResult
   const known: GymOwnerErrorCode[] = [
     'not_authenticated',
     'not_gym_owner',
+    'not_gym_admin',
+    'not_coowner',
+    'coowner_exists',
+    'invalid_or_expired',
+    'cannot_be_owner',
+    'already_member',
+    'already_coowner',
     'invalid_range',
     'member_not_shareable',
     'member_not_found',
@@ -487,6 +551,13 @@ function friendly(code: GymOwnerErrorCode): string {
     case 'capacity_below_current': return 'Capacity cannot be lower than your current active member count.';
     case 'max_active_codes': return 'You already have 2 active codes. One must fill up or be turned off before generating another.';
     case 'subscription_required': return 'Your plan has ended. Upgrade to Discipline or above to manage your gym.';
+    case 'not_gym_admin': return 'You are not an admin of this gym.';
+    case 'not_coowner': return 'You are not the co-owner of this gym.';
+    case 'coowner_exists': return 'This gym already has a co-owner.';
+    case 'invalid_or_expired': return 'This invite code is invalid or has expired.';
+    case 'cannot_be_owner': return 'You cannot join your own gym as a co-owner.';
+    case 'already_member': return 'You are already a member of this gym.';
+    case 'already_coowner': return 'You already co-own a gym.';
     case 'network': return 'Check your connection and try again.';
         case 'member_not_shareable': return 'This member has not consented to share data, or their access has ended.';
     case 'member_not_found': return 'This member is not part of your gym.';

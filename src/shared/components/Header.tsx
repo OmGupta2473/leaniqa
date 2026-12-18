@@ -4,13 +4,14 @@ import { PerfProfiler } from '@/shared/utils/perfDebug';
 import { authService } from '@/features/auth/services/authService';
 import { useAppStore } from '@/app/store';
 import { useNetworkStatus } from '@/shared/utils/utils';
-import { WifiOff, ChevronLeft, Trophy } from 'lucide-react';
+import { WifiOff, ChevronLeft, Trophy, TrendingUp } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useHasCompletedOnboarding } from '@/shared/hooks/useHasCompletedOnboarding';
 import { motion } from 'motion/react';
 import { useAwardStore } from '@/features/awards/store/awardStore';
 import { supabase } from '@/shared/utils/supabase';
+import { haptics } from '@/shared/utils/haptics';
 
 export function Header() {
   const { isOnline } = useNetworkStatus();
@@ -94,6 +95,24 @@ export function Header() {
             Logout
           </button>
         )}
+        <div 
+          className="relative flex items-center justify-center"
+          onClick={() => {
+            if (hasCompletedOnboarding !== false) {
+              haptics.tap();
+              navigate('/progress');
+            }
+          }}
+          style={{ 
+            opacity: hasCompletedOnboarding === false ? 0.5 : 1, 
+            cursor: hasCompletedOnboarding === false ? 'not-allowed' : 'pointer',
+            width: '32px',
+            height: '32px'
+          }}
+          title="Progress"
+        >
+          <TrendingUp size={18} className="text-[#D4FF00]" />
+        </div>
         <div 
           className="relative flex items-center justify-center"
           onClick={() => {

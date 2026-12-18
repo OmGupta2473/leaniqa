@@ -1,0 +1,27 @@
+ src/features/awards/pages/AwardsPage.tsx           |    9 [32m+[m[31m-[m
+ src/features/dashboard/pages/DashboardPage.tsx     |   63 [32m+[m[31m-[m
+ src/features/gym/components/console/CodesPanel.tsx |   98 [32m+[m[31m-[m
+ .../gym/components/console/MembersPanel.tsx        |   43 [32m+[m[31m-[m
+ .../gym/components/console/OverviewPanel.tsx       |   18 [32m+[m[31m-[m
+ .../gym/components/console/SettingsPanel.tsx       |   35 [32m+[m[31m-[m
+ src/features/gym/hooks/useIsGymOwner.ts            |   25 [32m+[m[31m-[m
+ src/features/gym/pages/GymOwnerDashboardPage.tsx   |   22 [32m+[m[31m-[m
+ .../gym/pages/GymOwnerMemberDetailPage.tsx         |   10 [32m+[m
+ src/features/gym/services/gymOwnerService.test.ts  |   22 [32m+[m[31m-[m
+ src/features/gym/services/gymOwnerService.ts       |   71 [32m+[m
+ .../nutrition/components/DailyHistoryChart.tsx     |    2 [32m+[m[31m-[m
+ src/features/nutrition/pages/MealLoggerPage.tsx    | 2423 [32m++[m[31m------------------[m
+ .../pages/__tests__/MealLoggerPage.test.tsx        |  430 [32m+[m[31m---[m
+ .../profile/components/EditProfileModal.tsx        |   56 [32m+[m[31m-[m
+ .../profile/components/PromoRedemptionSection.tsx  |   54 [32m+[m
+ src/features/profile/pages/ProfilePage.tsx         |  109 [32m+[m[31m-[m
+ src/features/reports/services/complianceService.ts |    6 [32m+[m[31m-[m
+ src/router/layouts/AppLayout.tsx                   |    3 [32m+[m
+ src/shared/components/BottomNav.test.tsx           |   57 [32m+[m[31m-[m
+ src/shared/components/BottomNav.tsx                |   70 [32m+[m[31m-[m
+ src/shared/components/Header.tsx                   |   21 [32m+[m[31m-[m
+ src/shared/components/Sidebar.tsx                  |    2 [31m-[m
+ src/shared/types/supabase.ts                       |    2 [32m+[m
+ src/shared/utils/streaks.test.ts                   |   44 [32m+[m[31m-[m
+ src/shared/utils/streaks.ts                        |   34 [32m+[m[31m-[m
+ 26 files changed, 799 insertions(+), 2930 deletions(-)

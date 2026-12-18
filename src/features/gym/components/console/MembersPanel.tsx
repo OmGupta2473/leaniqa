@@ -1,11 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Users } from 'lucide-react';
+import { Users, ChevronRight } from 'lucide-react';
 import { haptics } from '@/shared/utils/haptics';
 import { MemberListRow } from './MemberListRow';
 import { MemberSearchBar, type MemberFilter } from './MemberSearchBar';
 import { ConsoleEmpty, ConsoleError, ConsoleSkeletonRows } from './ConsolePrimitives';
-import type { GymMember } from '../../services/gymOwnerService';
+import type { GymMember, GymTeamMember } from '../../services/gymOwnerService';
+import type { GymRole } from '../../hooks/useGymRole';
 
 const EXPIRING_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -24,6 +25,9 @@ export function MembersPanel({
   error,
   onRetry,
   paused,
+  team,
+  role,
+  currentUserId,
 }: {
   gymId: string;
   members: GymMember[];
@@ -31,6 +35,9 @@ export function MembersPanel({
   error: Error | null;
   onRetry: () => void;
   paused: boolean;
+  team: GymTeamMember[];
+  role: GymRole | undefined;
+  currentUserId: string | undefined;
 }) {
   const navigate = useNavigate();
   const [query, setQuery] = useState('');
@@ -71,6 +78,38 @@ export function MembersPanel({
 
   return (
     <div className="gym-stack">
+      {team.length > 0 && (
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <div className="gym-label">Team</div>
+          </div>
+          <div className="gym-glass">
+            {team.map((t) => {
+              const isSelf = t.userId === currentUserId;
+              const label = isSelf ? 'You' : (t.role === 'owner' ? 'Owner' : 'Co-owner');
+              return (
+                <button
+                  key={t.userId}
+                  type="button"
+                  onClick={() => {
+                    haptics.tap();
+                    if (isSelf) navigate('/meals');
+                    else navigate(`/gym/${gymId}/member/${t.userId}`);
+                  }}
+                  className="gym-row"
+                >
+                  <div className="gym-row-main">
+                    <div className="gym-row-title">{t.name}</div>
+                    <div className="gym-row-sub">{label}</div>
+                  </div>
+                  <ChevronRight size={18} className="text-zinc-500 shrink-0" />
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
       <div className="flex items-center justify-between">
         <div className="gym-label">Members</div>
         <span className="gym-caption tabular-nums">{members.length}</span>

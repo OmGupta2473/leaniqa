@@ -51,7 +51,8 @@ export const complianceService = {
         actual_calories: actualCalories,
         target_protein: targetProtein,
         actual_protein: actualProtein,
-        score
+        score,
+        goal_type: goal?.goal_type ?? 'cut',
       };
       
       const payload: any = {
@@ -124,7 +125,8 @@ export const complianceService = {
         actual_calories: actualCalories,
         target_protein: targetProtein,
         actual_protein: actualProtein,
-        score
+        score,
+        goal_type: goal?.goal_type ?? 'cut',
       };
       
       const payload: any = {

@@ -1,19 +1,35 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { AlertTriangle } from 'lucide-react';
 import { useToast } from '@/shared/components/Toast';
 import { haptics } from '@/shared/utils/haptics';
-import { gymOwnerService, type OwnedGym } from '../../services/gymOwnerService';
+import { gymOwnerService, type OwnedGym, type GymTeamMember } from '../../services/gymOwnerService';
+import type { GymRole } from '../../hooks/useGymRole';
 
 export function SettingsPanel({
   gym,
   paused,
+  role,
+  team,
 }: {
   gym: OwnedGym;
   paused: boolean;
+  role: GymRole | undefined;
+  team: GymTeamMember[];
 }) {
+  const navigate = useNavigate();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  const leaveGymMutation = useMutation({
+    mutationFn: () => gymOwnerService.leaveAsCoOwner(gym.id),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['gymOwned'] });
+      navigate('/dashboard');
+      toast({ type: 'success', message: 'You left the gym.' });
+    },
+  });
   const [name, setName] = useState(gym.name);
   const [capacity, setCapacity] = useState(
     gym.maxMembers === null ? '' : String(gym.maxMembers),
@@ -147,6 +163,23 @@ export function SettingsPanel({
           {mutation.isPending ? 'Saving…' : 'Save settings'}
         </button>
       </div>
+
+
+
+      {role === 'coowner' && (
+        <div className="gym-glass mt-4">
+          <div className="gym-label mb-3">Membership</div>
+          <button
+            type="button"
+            onClick={() => {
+              if (window.confirm('Leave this gym? You will lose access to the console.')) leaveGymMutation.mutate();
+            }}
+            className="w-full py-3 text-red-400 font-medium text-[14px]"
+          >
+            Leave gym
+          </button>
+        </div>
+      )}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
 import { Gift, AlertTriangle } from 'lucide-react';
 import { promoService, type PromoRedemption } from '../services/promoService';
+import { gymOwnerService } from '@/features/gym/services/gymOwnerService';
 import { useToast } from '@/shared/components/Toast';
 import { haptics } from '@/shared/utils/haptics';
 
@@ -54,6 +55,23 @@ function RedeemForm() {
   const [code, setCode] = useState('');
   const [shareMealData, setShareMealData] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [coOwnerCode, setCoOwnerCode] = useState('');
+  const [coOwnerError, setCoOwnerError] = useState<string | null>(null);
+
+  const coOwnerMutation = useMutation({
+    mutationFn: () => gymOwnerService.redeemCoOwnerInvite(coOwnerCode.trim()),
+    onSuccess: (result) => {
+      if (result.ok) {
+        haptics.success();
+        toast({ type: 'success', message: 'You are now a co-owner!' });
+        void queryClient.invalidateQueries({ queryKey: ['gymOwned'] });
+        navigate('/gym');
+      } else {
+        setCoOwnerError(result.error ?? 'Invalid or expired code.');
+        toast({ type: 'error', message: result.error ?? 'Invalid code.' });
+      }
+    },
+  });
 
   const redeemMutation = useMutation({
     mutationFn: () => promoService.redeem(code.trim(), shareMealData, shareMealData),
@@ -170,6 +188,42 @@ function RedeemForm() {
           className="w-full h-12 rounded-full bg-[#D4FF00] text-black font-semibold text-[15px] disabled:opacity-40 disabled:cursor-not-allowed transition-opacity min-h-[48px]"
         >
           {redeemMutation.isPending ? 'Redeeming…' : 'Redeem code'}
+        </button>
+      </div>
+
+      <div className="border-t border-[rgba(255,255,255,0.06)] mt-4 pt-4">
+        <div className="text-[clamp(0.72rem,1.85dvh,0.85rem)] text-zinc-400 leading-snug mb-3">
+          Or join as a gym co-owner
+        </div>
+        <input
+          type="text"
+          value={coOwnerCode}
+          onChange={(e) => {
+            setCoOwnerCode(e.target.value.toUpperCase());
+            setCoOwnerError(null);
+          }}
+          placeholder="CO-OWNER CODE"
+          autoComplete="off"
+          autoCapitalize="characters"
+          autoCorrect="off"
+          spellCheck={false}
+          maxLength={20}
+          disabled={coOwnerMutation.isPending}
+          className={INPUT_CLASS}
+        />
+        {coOwnerError && (
+          <div role="alert" className="mt-2 flex items-start gap-2 rounded-xl border border-[rgba(255,92,77,0.3)] bg-[rgba(255,92,77,0.08)] px-3 py-2.5 text-[12.5px] text-[#FF5C4D]">
+            <AlertTriangle size={14} className="mt-0.5 shrink-0" />
+            <span>{coOwnerError}</span>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => coOwnerMutation.mutate()}
+          disabled={coOwnerCode.trim().length < 4 || coOwnerMutation.isPending}
+          className="w-full h-10 rounded-full bg-zinc-800 text-white font-semibold text-[14px] mt-2 disabled:opacity-40 disabled:cursor-not-allowed transition-opacity min-h-[44px]"
+        >
+          {coOwnerMutation.isPending ? 'Joining…' : 'Join as co-owner'}
         </button>
       </div>
     </section>

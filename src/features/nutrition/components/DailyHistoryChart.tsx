@@ -149,7 +149,7 @@ export function DailyHistoryChart({ logs, todayStr, startDateStr, unit, type, hi
           return (
             <div key={day.date} className="relative z-10 flex flex-col items-center justify-end h-full w-[30px]">
               <div className="text-[11px] font-bold text-white mb-[6px] whitespace-nowrap tracking-tight">
-                {day.actual}{isToday ? '*' : ''}
+                {Math.round(day.actual)}{isToday ? '*' : ''}
               </div>
               <div 
                 style={{ height: `${heightPct}%`, backgroundColor: barColor }} 
