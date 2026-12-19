@@ -182,12 +182,25 @@ export function MealLoggerPage() {
           {/* Calorie summary */}
           {!isLockedDay && (
             <div className="mb-6 rounded-[24px] bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)] p-5">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
-                <div className="text-[12px] font-semibold uppercase tracking-widest text-[rgba(235,235,245,0.5)]">Daily Summary</div>
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
+              <div className="text-[12px] font-semibold uppercase tracking-widest text-[rgba(235,235,245,0.5)]">Daily Summary</div>
+              <div className="flex items-center gap-3 flex-wrap">
                 <div className="text-[16px] font-bold" style={{ color: remaining.calories > 0 ? '#D4FF00' : '#FF4D1C' }}>
-                  {remaining.calories > 0 ? `${formatMacro(remaining.calories)} kcal` : `Over budget by ${formatMacro(Math.abs(remaining.calories))} kcal`}
+                  {remaining.calories > 0
+                    ? `${formatMacro(remaining.calories)} kcal left`
+                    : `Over budget by ${formatMacro(Math.abs(remaining.calories))} kcal`}
                 </div>
+                {remaining.protein <= 0 ? (
+                  <span className="text-[13px] text-[rgba(255,255,255,0.4)]">
+                    Protein target met
+                  </span>
+                ) : (
+                  <span className="text-[13px] text-[rgba(255,255,255,0.6)]">
+                    {formatMacro(remaining.protein)}g protein left today
+                  </span>
+                )}
               </div>
+            </div>
               <div className="mb-4">
                 <div className="flex justify-between mb-1.5 items-end">
                   <span className="text-[13px] font-medium text-[rgba(235,235,245,0.5)]">Calories</span>

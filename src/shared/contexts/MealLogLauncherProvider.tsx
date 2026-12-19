@@ -44,7 +44,7 @@ import { mealService } from '@/features/nutrition/services/mealService';
 import { fetchTodayMessages, saveMessage } from '@/features/nutrition/services/chatService';
 import { onMealSaved } from '@/features/nutrition/utils/mealSync';
 import { isQualifierOnly } from '@/features/nutrition/utils/qualifierDetect';
-import { getKolkataDateString, kolkataDateStringToUtcMidnight, msSinceKolkataMidnight } from '@/shared/utils/timezone';
+import { getKolkataDateString, getKolkataHour, kolkataDateStringToUtcMidnight, msSinceKolkataMidnight } from '@/shared/utils/timezone';
 
 // ── Constants ─────────────────────────────────────────────────────────────
 
@@ -251,6 +251,57 @@ export function MealLogLauncherProvider({ children }: { children: ReactNode }) {
 
   useVisualViewport();
   const isKeyboardOpen = useKeyboardOpen();
+
+  // Track the visible viewport height and top offset directly. `useVisualViewport`
+  // writes --vvh / --keyboard-inset to :root, but the modal is rendered via portal
+  // and can be painted before the CSS variable reflects the first keyboard resize.
+  // Keeping the values in local state guarantees the overlay height follows the
+  // keyboard on both iOS Safari (visualViewport shrinks, window doesn't) and
+  // Android Chrome (interactive-widget=resizes-content).
+  const [vvHeight, setVvHeight] = useState<number>(() =>
+    typeof window !== 'undefined'
+      ? (window.visualViewport?.height ?? window.innerHeight)
+      : 0,
+  );
+  const [vvOffsetTop, setVvOffsetTop] = useState<number>(() =>
+    typeof window !== 'undefined' ? (window.visualViewport?.offsetTop ?? 0) : 0,
+  );
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const vv = window.visualViewport;
+    const update = () => {
+      setVvHeight(vv?.height ?? window.innerHeight);
+      setVvOffsetTop(vv?.offsetTop ?? 0);
+    };
+    update();
+    vv?.addEventListener('resize', update);
+    vv?.addEventListener('scroll', update);
+    window.addEventListener('resize', update);
+    window.addEventListener('orientationchange', update);
+    return () => {
+      vv?.removeEventListener('resize', update);
+      vv?.removeEventListener('scroll', update);
+      window.removeEventListener('resize', update);
+      window.removeEventListener('orientationchange', update);
+    };
+  }, []);
+
+  // Auto-select the meal slot from the current IST hour whenever the chat modal
+  // opens. This is the behaviour the old MealLoggerPage had — it was dropped
+  // when the modal moved into the provider.
+  //
+  // Uses `useNutritionStore.getState()` (module-level import) rather than the
+  // destructured `setSelectedMealSlot` const: those hooks are declared later
+  // in this component, so referencing the const here would hit the TDZ
+  // ("Cannot access 'setSelectedMealSlot' before initialization"). Zustand
+  // setters are stable references, so `chatOpen` is the only dep needed.
+  useEffect(() => {
+    if (!chatOpen) return;
+    const hour = getKolkataHour();
+    const slot: 'breakfast' | 'lunch' | 'dinner' =
+      hour < 12 ? 'breakfast' : hour < 18 ? 'lunch' : 'dinner';
+    useNutritionStore.getState().setSelectedMealSlot(slot);
+  }, [chatOpen]);
 
   useScrollLock(chatOpen);
 
@@ -672,9 +723,16 @@ export function MealLogLauncherProvider({ children }: { children: ReactNode }) {
               exit={{ opacity: 0 }}
               transition={{ duration: 0.2 }}
               style={{
-                position: 'fixed', top: 0, left: 0, right: 0,
-                height: 'var(--vvh, 100dvh)', background: 'rgba(0,0,0,0.7)',
-                zIndex: 100, display: 'flex', alignItems: 'stretch', flexDirection: 'column',
+                position: 'fixed',
+                top: vvOffsetTop,
+                left: 0,
+                right: 0,
+                height: vvHeight || '100dvh',
+                background: 'rgba(0,0,0,0.7)',
+                zIndex: 100,
+                display: 'flex',
+                alignItems: 'stretch',
+                flexDirection: 'column',
               }}
               onClick={() => setChatOpen(false)}
             >
