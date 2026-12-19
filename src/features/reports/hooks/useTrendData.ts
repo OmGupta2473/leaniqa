@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query';
 import { supabase } from '@/shared/utils/supabase';
 import { authService } from '@/features/auth/services/authService';
 import { shiftKolkataDateString, getKolkataDateString, kolkataDateStringToUtcMidnight } from '@/shared/utils/timezone';
-import { getTrendData, type TrendDataResult } from '@/shared/utils/weeklyEngine';
+import { getTrendDataForToday, type TrendDataResult } from '@/shared/utils/weeklyEngine';
 
 interface UseTrendDataOptions {
   days: 7 | 30;
@@ -14,7 +14,8 @@ export function useTrendData({ days, enabled = true }: UseTrendDataOptions) {
     queryKey: ['trendData', days],
     queryFn: async (): Promise<TrendDataResult | null> => {
       const userId = await authService.getUserId();
-      const endDate = getKolkataDateString();
+      const today = getKolkataDateString();
+      const endDate = shiftKolkataDateString(today, -1);
 
       // Calculate start date for meal fetch
       const startDate = shiftKolkataDateString(endDate, -(days - 1));
@@ -41,7 +42,7 @@ export function useTrendData({ days, enabled = true }: UseTrendDataOptions) {
         protein: profile?.protein_target ?? 150,
       };
 
-      return getTrendData(meals ?? [], endDate, days, targets);
+      return getTrendDataForToday(meals ?? [], today, days, targets);
     },
     enabled,
     staleTime: 60_000, // 1 minute

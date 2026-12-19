@@ -1,8 +1,16 @@
+import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { motion } from 'motion/react';
-import { X } from 'lucide-react';
-import type { DbWeeklyReport } from '@/shared/types/supabase';
+import { X, Sunrise, Sun, Moon, Coffee } from 'lucide-react';
+import type { DbWeeklyReport, DbMealLog } from '@/shared/types/supabase';
 import { mealService } from '@/features/nutrition/services/mealService';
+import { formatMacro } from '@/features/nutrition/components/MealSlotRow';
+import {
+  groupMealsBySlot,
+  MEAL_SLOT_ORDER,
+  MEAL_SLOT_LABELS,
+  type MealSlot,
+} from '../utils/groupMealsBySlot';
 
 interface DayDetailPanelProps {
   report: DbWeeklyReport;
@@ -23,6 +31,63 @@ function scoreColor(score: number): string {
   if (score >= 80) return '#D4FF00';
   if (score >= 60) return '#fbbf24';
   return '#FF4D1C';
+}
+
+const SLOT_ICONS: Record<MealSlot, ReactNode> = {
+  breakfast: <Sunrise size={16} />,
+  lunch: <Sun size={16} />,
+  dinner: <Moon size={16} />,
+  snack: <Coffee size={16} />,
+};
+
+function SlotSection({
+  label,
+  icon,
+  meals,
+  totalCalories,
+  totalProteinG,
+}: {
+  label: string;
+  icon: ReactNode;
+  meals: DbMealLog[];
+  totalCalories: number;
+  totalProteinG: number;
+}) {
+  return (
+    <section>
+      <div className="flex items-center justify-between gap-2 mb-2 px-1">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="text-[rgba(235,235,245,0.5)] shrink-0">{icon}</span>
+          <span className="text-[12px] font-semibold uppercase tracking-widest text-[rgba(235,235,245,0.5)] truncate">
+            {label}
+          </span>
+        </div>
+        <span className="text-[11px] font-bold text-white/70 tabular-nums shrink-0">
+          {formatMacro(totalCalories)} kcal · {formatMacro(totalProteinG)}g
+        </span>
+      </div>
+      {meals.length > 0 && (
+        <ul className="space-y-2">
+          {meals.map((m) => (
+            <li
+              key={m.id ?? `${m.meal_text}-${m.meal_time}`}
+              className="flex items-center justify-between gap-3 rounded-[14px] bg-[rgba(255,255,255,0.02)] px-3 py-2.5"
+            >
+              <span className="text-[13px] text-white font-medium truncate flex-1 min-w-0">
+                {m.meal_text}
+              </span>
+              <span className="text-[11px] font-bold text-[#FF4D1C] bg-[rgba(255,77,28,0.1)] px-2 py-0.5 rounded-full shrink-0 tabular-nums">
+                {m.calories} kcal
+              </span>
+              <span className="text-[11px] font-bold text-[#D4FF00] bg-[rgba(212,255,0,0.1)] px-2 py-0.5 rounded-full shrink-0 tabular-nums">
+                {m.protein}g
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
 }
 
 export function DayDetailPanel({ report, selectedDate, onClose }: DayDetailPanelProps) {
@@ -98,37 +163,36 @@ export function DayDetailPanel({ report, selectedDate, onClose }: DayDetailPanel
         </span>
       </div>
 
-      {!day.logged ? (
-        <p className="text-[14px] text-zinc-500 text-center py-4">
-          No meals logged this day.
-        </p>
-      ) : isLoading ? (
+      {isLoading ? (
         <p className="text-[13px] text-zinc-500 text-center py-4">
           Loading meals…
         </p>
       ) : meals.length === 0 ? (
-        <p className="text-[14px] text-zinc-500 text-center py-4">
-          No meals logged this day.
-        </p>
-      ) : (
-        <ul className="space-y-2">
-          {meals.map((m) => (
-            <li
-              key={m.id ?? `${m.meal_text}-${m.meal_time}`}
-              className="flex items-center justify-between gap-3 rounded-[14px] bg-[rgba(255,255,255,0.02)] px-3 py-2.5"
-            >
-              <span className="text-[13px] text-white font-medium truncate flex-1 min-w-0">
-                {m.meal_text}
-              </span>
-              <span className="text-[11px] font-bold text-[#FF4D1C] bg-[rgba(255,77,28,0.1)] px-2 py-0.5 rounded-full shrink-0 tabular-nums">
-                {m.calories} kcal
-              </span>
-              <span className="text-[11px] font-bold text-[#D4FF00] bg-[rgba(212,255,0,0.1)] px-2 py-0.5 rounded-full shrink-0 tabular-nums">
-                {m.protein}g
-              </span>
-            </li>
+        <div className="space-y-4">
+          {MEAL_SLOT_ORDER.map((slot) => (
+            <SlotSection
+              key={slot}
+              label={MEAL_SLOT_LABELS[slot]}
+              icon={SLOT_ICONS[slot]}
+              meals={[]}
+              totalCalories={0}
+              totalProteinG={0}
+            />
           ))}
-        </ul>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {groupMealsBySlot(meals).map((group) => (
+            <SlotSection
+              key={group.slot}
+              label={group.label}
+              icon={SLOT_ICONS[group.slot]}
+              meals={group.meals}
+              totalCalories={group.totalCalories}
+              totalProteinG={group.totalProteinG}
+            />
+          ))}
+        </div>
       )}
     </motion.div>
   );

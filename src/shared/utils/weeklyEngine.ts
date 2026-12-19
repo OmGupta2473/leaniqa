@@ -111,6 +111,20 @@ export function getTrendData(
   };
 }
 
+/**
+ * Returns trend data for the last `days` complete days ending yesterday (IST).
+ * Today is always excluded because it is incomplete.
+ */
+export function getTrendDataForToday(
+  meals: DbMealLog[],
+  todayIsoDate: string,
+  days: 7 | 30,
+  targets: { calories: number; protein: number },
+): TrendDataResult {
+  const endDate = shiftKolkataDateString(todayIsoDate, -1);
+  return getTrendData(meals, endDate, days, targets);
+}
+
 export interface StreakResult {
   calorie: { current: number; longest: number; inProgress: boolean };
   protein: { current: number; longest: number; inProgress: boolean };
