@@ -4,7 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 interface DailyHistoryChartProps {
   logs: {
     date: string;
-    actual: number;
+    actual: number | null;
     target: number;
   }[];
   todayStr: string;
@@ -85,7 +85,7 @@ export function DailyHistoryChart({ logs, todayStr, startDateStr, unit, type, hi
   const currentTarget = targetOverride ?? (validDays.length > 0 ? validDays[validDays.length - 1].target : 0);
   
   const chartAreaHeight = 120;
-  const maxVal = Math.max(...displayDays.map(d => d ? d.actual : 0), currentTarget * 1.2, 10);
+  const maxVal = Math.max(...displayDays.map(d => (d && d.actual !== null) ? d.actual : 0), currentTarget * 1.2, 10);
   const targetLineBottom = (currentTarget / maxVal) * chartAreaHeight;
 
   return (
@@ -130,18 +130,22 @@ export function DailyHistoryChart({ logs, todayStr, startDateStr, unit, type, hi
           if (!day) return <div key={`empty-${i}`} className="w-[30px]" />;
           
           const isToday = day.date === todayStr;
+          const hasData = day.actual !== null;
           
           let isSuccess = false;
-          if (hitTolerance !== undefined) {
-             isSuccess = Math.abs(day.actual - (targetOverride ?? day.target)) <= hitTolerance && day.actual > 0;
-          } else if (type === "calorie") {
-             isSuccess = day.actual <= day.target && day.actual > 0;
-          } else {
-             isSuccess = day.actual >= day.target && day.actual > 0;
+          if (hasData) {
+            const actualNum = day.actual as number;
+            if (hitTolerance !== undefined) {
+               isSuccess = Math.abs(actualNum - (targetOverride ?? day.target)) <= hitTolerance && actualNum > 0;
+            } else if (type === "calorie") {
+               isSuccess = actualNum <= day.target && actualNum > 0;
+            } else {
+               isSuccess = actualNum >= day.target && actualNum > 0;
+            }
           }
 
           const barColor = isToday ? "#737373" : (isSuccess ? "#D4FF00" : "#FF4D1C");
-          const heightPct = Math.min(100, (day.actual / maxVal) * 100);
+          const heightPct = hasData ? Math.min(100, ((day.actual as number) / maxVal) * 100) : 0;
           
           const [y, m, d] = day.date.split("-");
           const formattedDate = `${parseInt(d)}/${parseInt(m)}`;
