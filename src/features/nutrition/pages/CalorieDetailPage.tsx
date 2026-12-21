@@ -2,6 +2,8 @@ import { useNavigate } from "react-router-dom";
 import React, { useMemo, useEffect, useState, useRef, memo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { profileService } from "@/features/profile/services/profileService";
+import { getKolkataDateString, shiftKolkataDateString, kolkataDateStringToUtcMidnight } from "@/shared/utils/timezone";
+import { buildDetailChartData, computeFetchWindow } from "../utils/detailChartData";
 import { mealService } from "../services/mealService";
 import { useCalculatedProfile } from "@/shared/hooks/useCalculatedProfile";
 import { useUserStore } from "@/features/profile/store/userStore";
@@ -58,12 +60,7 @@ const AnimatedNumber = memo(function AnimatedNumber({ value, duration = 800 }: {
   return <span ref={elementRef}>{displayValue}</span>;
 });
 
-function getLocalDateString(d: Date = new Date()) {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
+
 
 export function CalorieDetailPage() {
   const navigate = useNavigate();
@@ -72,7 +69,13 @@ export function CalorieDetailPage() {
   const { data: metrics = [], isLoading: isMetricsLoading } = useQuery({ queryKey: ["dailyMetrics"], queryFn: () => reportService.getDailyMetrics() });
   const { data: profile } = useQuery({ queryKey: ["profile"], queryFn: () => profileService.getProfile() });
   const { data: goal } = useQuery({ queryKey: ["goal"], queryFn: () => profileService.getGoal() });
-  const { data: meals = [], isLoading: isMealsLoading } = useQuery({ queryKey: ["meals", "month"], queryFn: () => mealService.getMeals({ days: 35, limit: 2000 }) });
+  const { data: meals = [], isLoading: isMealsLoading } = useQuery({
+    queryKey: ["meals", "detail", fetchWindow.fromDate, fetchWindow.toDate],
+    queryFn: () => mealService.getMealsInRange(
+      kolkataDateStringToUtcMidnight(fetchWindow.fromDate).toISOString(),
+      kolkataDateStringToUtcMidnight(shiftKolkataDateString(fetchWindow.toDate, 1)).toISOString(),
+    ),
+  });
 
   // Gate the skeleton on every query the page renders from. useCalculatedProfile
   // internally awaits the same ['profile'] and ['goal'] cache keys this page
@@ -81,72 +84,30 @@ export function CalorieDetailPage() {
 
   const dailyCalorieGoal = onboardingData?.dailyCalorieGoal ?? 2000;
 
-  const todayStr = getLocalDateString();
-  const todayMeals = meals.filter(m => {
-    const d = new Date(m.meal_time);
-    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    return dateStr === todayStr;
-  });
+  const todayStr = getKolkataDateString();
+  const chartStartDate = goal?.created_at ? getKolkataDateString(new Date(goal.created_at)) : null;
+  const fetchWindow = computeFetchWindow(chartStartDate, todayStr);
+  const todayMeals = meals.filter(m => getKolkataDateString(new Date(m.meal_time)) === todayStr);
   const caloriesConsumed = Math.round(todayMeals.reduce((acc, m) => acc + m.calories, 0) * 10) / 10;
   const isUnderTarget = caloriesConsumed <= dailyCalorieGoal;
   
-  const chartLogs = useMemo(() => {
-    const logs = [...metrics];
-    
-    // Group all meals by date
-    const mealsByDate = meals.reduce((acc: any, m: any) => {
-      const d = new Date(m.meal_time);
-      const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-      if (!acc[dateStr]) acc[dateStr] = 0;
-      acc[dateStr] += m.calories;
-      return acc;
-    }, {});
-
-    // Overwrite actuals with dynamically aggregated meals
-    logs.forEach(l => {
-      if (mealsByDate[l.date] !== undefined) {
-        l.actual_calories = mealsByDate[l.date];
-      } else {
-        l.actual_calories = 0;
-      }
-    });
-
-    const logDates = new Set(logs.map(l => l.date));
-    Object.keys(mealsByDate).forEach(dateStr => {
-      if (!logDates.has(dateStr)) {
-        logs.push({
-          date: dateStr,
-          actual_calories: mealsByDate[dateStr],
-          target_calories: dailyCalorieGoal,
-          actual_protein: 0,
-          target_protein: 0,
-          user_id: "", score: 0
-        });
-      }
-    });
-
-    const todayIdx = logs.findIndex(l => l.date === todayStr);
-    if (todayIdx >= 0) {
-      logs[todayIdx] = { ...logs[todayIdx], actual_calories: caloriesConsumed, target_calories: dailyCalorieGoal };
-    } else {
-      logs.push({
-        date: todayStr,
-        actual_calories: caloriesConsumed,
-        actual_protein: 0, user_id: "", score: 0,
-        target_calories: dailyCalorieGoal,
-        target_protein: 0,
-      });
-    }
-    return logs;
-  }, [metrics, meals, todayStr, caloriesConsumed, dailyCalorieGoal]);
-
   const chartData = useMemo(() => {
-    return chartLogs.map(l => ({
-      date: l.date,
-      actual: l.actual_calories,
-      target: l.target_calories
-    }));
-  }, [chartLogs]);
+    const base = buildDetailChartData({
+      metrics,
+      meals,
+      macro: 'calories',
+      inWindowStartDate: fetchWindow.fromDate,
+      fallbackTarget: dailyCalorieGoal,
+    });
+    // Today's override — preserved exactly as before.
+    const todayIdx = base.findIndex(r => r.date === todayStr);
+    if (todayIdx >= 0) {
+      base[todayIdx] = { ...base[todayIdx], actual: caloriesConsumed, target: dailyCalorieGoal };
+    } else {
+      base.push({ date: todayStr, actual: caloriesConsumed, target: dailyCalorieGoal });
+    }
+    return base;
+  }, [metrics, meals, todayStr, caloriesConsumed, dailyCalorieGoal, fetchWindow.fromDate]);
 
   const slots = [
     { id: 'breakfast', label: 'Breakfast', items: todayMeals.filter(m => m.meal_slot === 'breakfast') },
@@ -212,7 +173,7 @@ export function CalorieDetailPage() {
         <DailyHistoryChart 
           logs={chartData} 
           todayStr={todayStr} 
-          startDateStr={goal?.created_at ? getLocalDateString(new Date(goal.created_at)) : undefined}
+          startDateStr={goal?.created_at ? getKolkataDateString(new Date(goal.created_at)) : undefined}
           unit="kcal" 
           type="calorie" 
         />

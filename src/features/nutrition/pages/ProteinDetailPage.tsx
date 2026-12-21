@@ -13,6 +13,8 @@ import { cn } from "@/shared/utils/utils";
 import { EmptyState } from '@/shared/components/EmptyState';
 import { useNetworkConnectivity } from '@/shared/hooks/useNetworkConnectivity';
 import { ProteinDetailSkeleton } from '@/shared/components/Skeletons';
+import { getKolkataDateString, shiftKolkataDateString, kolkataDateStringToUtcMidnight } from "@/shared/utils/timezone";
+import { buildDetailChartData, computeFetchWindow, type MacroKey } from "../utils/detailChartData";
 
 const AnimatedNumber = memo(function AnimatedNumber({ value, duration = 800 }: { value: number; duration?: number }) {
   const [displayValue, setDisplayValue] = useState(0);
@@ -72,7 +74,13 @@ export function ProteinDetailPage() {
   const { data: metrics = [], isLoading: isMetricsLoading } = useQuery({ queryKey: ["dailyMetrics"], queryFn: () => reportService.getDailyMetrics() });
   const { data: profile } = useQuery({ queryKey: ["profile"], queryFn: () => profileService.getProfile() });
   const { data: goal } = useQuery({ queryKey: ["goal"], queryFn: () => profileService.getGoal() });
-  const { data: meals = [], isLoading: isMealsLoading } = useQuery({ queryKey: ["meals", "month"], queryFn: () => mealService.getMeals({ days: 35, limit: 2000 }) });
+  const { data: meals = [], isLoading: isMealsLoading } = useQuery({
+    queryKey: ["meals", "detail", fetchWindow.fromDate, fetchWindow.toDate],
+    queryFn: () => mealService.getMealsInRange(
+      kolkataDateStringToUtcMidnight(fetchWindow.fromDate).toISOString(),
+      kolkataDateStringToUtcMidnight(shiftKolkataDateString(fetchWindow.toDate, 1)).toISOString(),
+    ),
+  });
 
   // Same gate as CalorieDetailPage. useCalculatedProfile internally awaits the
   // same ['profile'] and ['goal'] cache keys this page queries.
@@ -95,23 +103,40 @@ export function ProteinDetailPage() {
   });
   const proteinConsumed = Math.round(todayMeals.reduce((acc, m) => acc + m[macro], 0) * 10) / 10;
   
-  const chartLogs = useMemo(() => {
-    const logs = [...metrics];
+  const chartData = useMemo(() => {
+    const base = buildDetailChartData({
+      metrics,
+      meals,
+      macro: macro as MacroKey,
+      inWindowStartDate: fetchWindow.fromDate,
+      fallbackTarget: target_protein,
+    });
+    // Today's override — preserved exactly as before.
+    const todayIdx = base.findIndex(r => r.date === todayStr);
+    if (todayIdx >= 0) {
+      base[todayIdx] = { ...base[todayIdx], actual: proteinConsumed, target: target_protein };
+    } else {
+      base.push({ date: todayStr, actual: proteinConsumed, target: target_protein });
+    }
+    return base;
+  }, [metrics, meals, todayStr, proteinConsumed, target_protein, macro, fetchWindow.fromDate]);
     
     // Group all meals by date
     const mealsByDate = meals.reduce((acc: any, m: any) => {
-      const d = new Date(m.meal_time);
-      const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+      const dateStr = getKolkataDateString(new Date(m.meal_time));
       if (!acc[dateStr]) acc[dateStr] = 0;
       acc[dateStr] += m[macro];
       return acc;
     }, {});
 
-    // Overwrite actuals with dynamically aggregated meals
+    // Overwrite actuals with dynamically aggregated meals, but do NOT zero
+    // days outside the meals fetch window. daily_metrics is the source of
+    // truth for older days (e.g. Nov 11-14 when the 35-day meal fetch has
+    // moved past them). Only fall back to 0 when daily_metrics has no value.
     logs.forEach(l => {
       if (mealsByDate[l.date] !== undefined) {
         l.actual_protein = mealsByDate[l.date];
-      } else {
+      } else if (l.actual_protein == null) {
         l.actual_protein = 0;
       }
     });
