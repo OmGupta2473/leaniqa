@@ -11,7 +11,7 @@ export function GymHubPage() {
   const eligibility = useQuery({ queryKey: ['gym','can-join'], queryFn: gymService.canJoin });
   const canJoin = eligibility.data?.ok && eligibility.data.data;
   const error = owned.data && !owned.data.ok ? owned.data.message : member.data && !member.data.ok ? member.data.message : eligibility.data && !eligibility.data.ok ? eligibility.data.message : owned.isError || member.isError || eligibility.isError ? 'Could not load gym details. Check your connection and retry.' : null;
-  return <main className="page-enter min-h-[100dvh] bg-[#080809] px-4 pb-28 pt-6"><div className="mx-auto w-full max-w-[640px] gym-stack">
+  return <main className="gym-page page-enter min-h-[100dvh] px-4 pb-28 pt-6"><div className="mx-auto w-full max-w-[720px] gym-stack">
     <header><p className="gym-label">LEANIQA</p><h1 className="gym-title">Gym</h1><p className="gym-caption">Start a gym or manage your membership.</p></header>
     {(owned.isLoading || member.isLoading || eligibility.isLoading) && <div className="gym-glass gym-skeleton" aria-label="Loading gym" />}
     {error && <section className="gym-glass" role="alert"><div className="gym-error">{error}<button type="button" className="gym-secondary-btn" onClick={() => { void owned.refetch(); void member.refetch(); void eligibility.refetch(); }}>Try again</button></div></section>}
