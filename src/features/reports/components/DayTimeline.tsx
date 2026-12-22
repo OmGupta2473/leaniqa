@@ -1,6 +1,7 @@
 import { motion } from 'motion/react';
 import type { WeeklyDaySummary } from '@/shared/types/supabase';
 import { colorForDayBar } from '../utils/weeklyPresentation';
+import { getKolkataDateString } from '@/shared/utils/timezone';
 import { cn } from '@/shared/utils/utils';
 
 const DAY_LETTERS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -22,6 +23,9 @@ function fullDayName(dayOfWeek: number): string {
 
 export function DayTimeline({ days, selectedDate, onSelectDate }: DayTimelineProps) {
   const maxCalories = Math.max(...days.map((d) => d.calories), 1);
+  // Derive "Today" from the actual current IST date, not the persisted
+  // isToday flag on day_summaries (that snapshot can be stale for past weeks).
+  const todayIso = getKolkataDateString();
 
   return (
     <motion.section
@@ -81,7 +85,7 @@ export function DayTimeline({ days, selectedDate, onSelectDate }: DayTimelinePro
               <span className="text-[10px] text-zinc-500 leading-none tabular-nums">
                 {dayNumber(d.date)}
               </span>
-              {d.isToday && (
+              {d.date === todayIso && (
                 <span className="text-[8px] font-bold uppercase tracking-wider text-[#D4FF00] leading-none">
                   Today
                 </span>

@@ -178,25 +178,25 @@ const ringCircumference = 2 * Math.PI * 42;
       <div className="page-enter px-4 pb-[calc(80px+env(safe-area-inset-bottom))] pt-6 space-y-4">
         
         {/* Header */}
-        <div className="flex justify-between items-start mb-4">
-          <div>
-            <h2 className="text-[22px] font-semibold tracking-tight text-white flex items-center gap-2 leading-tight">
+        <div className="flex justify-between items-start gap-2 mb-4">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-[clamp(18px,5vw,22px)] font-semibold tracking-tight text-white leading-tight whitespace-nowrap">
               Ready, {name.split(' ')[0]}!
             </h2>
-            <div className="text-[14px] font-medium text-[rgba(235,235,245,0.5)] mt-0.5 flex items-center gap-2">
+            <div className="text-[clamp(12px,3.5vw,14px)] font-medium text-[rgba(235,235,245,0.5)] mt-0.5 flex items-center gap-2 whitespace-nowrap">
               {dateString}
               {!isOnline && (
-                <span className="text-[10px] bg-[rgba(255,255,255,0.1)] text-white px-2 py-0.5 rounded-full font-bold uppercase tracking-wider">
+                <span className="text-[10px] bg-[rgba(255,255,255,0.1)] text-white px-2 py-0.5 rounded-full font-bold uppercase tracking-wider shrink-0">
                   Offline Mode
                 </span>
               )}
             </div>
           </div>
-          <div className="flex items-center gap-2 mt-2">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
             <PlanChip />
-            <div className="flex items-center gap-1.5 bg-[rgba(255,255,255,0.05)] px-3 py-1.5 rounded-full border border-[rgba(255,255,255,0.05)] shadow-sm">
-              <Flame size={16} className={currentStreak > 0 ? "text-[#FF4D1C]" : "text-[rgba(235,235,245,0.3)]"} strokeWidth={2.5} />
-              <span className="text-[15px] font-bold text-white">{currentStreak}</span>
+            <div className="flex items-center gap-1 bg-[rgba(255,255,255,0.05)] px-2 py-1 rounded-full border border-[rgba(255,255,255,0.05)] shadow-sm">
+              <Flame size={14} className={currentStreak > 0 ? "text-[#FF4D1C]" : "text-[rgba(235,235,245,0.3)]"} strokeWidth={2.5} />
+              <span className="text-[clamp(13px,4vw,15px)] font-bold text-white leading-none tabular-nums">{currentStreak}</span>
             </div>
           </div>
         </div>

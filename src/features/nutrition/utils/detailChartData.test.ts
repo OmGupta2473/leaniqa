@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildDetailChartData, computeFetchWindow } from './detailChartData';
+import { buildDetailChartData, computeFetchWindow, safeKolkataDateString } from './detailChartData';
 
 describe('buildDetailChartData', () => {
   const metrics = [
@@ -67,4 +67,41 @@ describe('computeFetchWindow', () => {
     expect(toDate).toBe('2026-12-21');
     expect(fromDate).toBe('2026-09-15'); // 90 + 7 = 97 days back
   });
+  describe('safeKolkataDateString', () => {
+  it('returns null for null', () => {
+    expect(safeKolkataDateString(null)).toBeNull();
+  });
+
+  it('returns null for undefined', () => {
+    expect(safeKolkataDateString(undefined)).toBeNull();
+  });
+
+  it('returns null for empty string', () => {
+    expect(safeKolkataDateString('')).toBeNull();
+  });
+
+  it('returns null for invalid date string', () => {
+    expect(safeKolkataDateString('not-a-date')).toBeNull();
+  });
+
+  it('returns null for Invalid Date instance', () => {
+    expect(safeKolkataDateString(new Date('invalid'))).toBeNull();
+  });
+
+  it('returns the IST date for a valid ISO string', () => {
+    expect(safeKolkataDateString('2026-11-11T12:00:00Z')).toBe('2026-11-11');
+  });
+
+  it('returns the IST date for a Date instance', () => {
+    expect(safeKolkataDateString(new Date('2026-11-11T12:00:00Z'))).toBe('2026-11-11');
+  });
+
+  it('handles the IST midnight boundary (18:30Z rolls to next day)', () => {
+    expect(safeKolkataDateString('2026-11-10T18:30:00Z')).toBe('2026-11-11');
+  });
+
+  it('handles the IST midnight boundary (18:00Z stays same day)', () => {
+    expect(safeKolkataDateString('2026-11-10T18:00:00Z')).toBe('2026-11-10');
+  });
+});
 });

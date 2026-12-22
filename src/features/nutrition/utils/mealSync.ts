@@ -6,23 +6,26 @@ import { getWeekStart } from '@/shared/utils/weekKey';
 export const onMealSaved = async (dateKeyStr: string) => {
   console.log('[Sync] unified onMealSaved triggered for', dateKeyStr);
 
-  await queryClient.invalidateQueries({ queryKey: ["meals"] });
+  // Fire-and-forget: invalidating the meals cache must not block the
+  // score recalc or weekly upsert. They read from the DB, not from the
+  // invalidated cache, so order does not matter.
+  void queryClient.invalidateQueries({ queryKey: ["meals"] });
 
-  try {
-    await complianceService.recalculateDayScore(dateKeyStr);
-  } catch (e) {
-    console.error("[Sync] Failed to recalculate day score", e);
-  }
-
-  try {
-    await weeklyReportService.upsertWeek(getWeekStart(dateKeyStr));
-  } catch (err) {
-    const code = (err as { code?: string })?.code ?? 'unknown';
-    console.error('[weeklyReportService] upsertWeek failed', {
-      weekStart: getWeekStart(dateKeyStr),
-      code,
-    });
-  }
+  // Recalc and weekly upsert are independent; run in parallel.
+  await Promise.allSettled([
+    complianceService.recalculateDayScore(dateKeyStr).catch((e) => {
+      console.error("[Sync] Failed to recalculate day score", e);
+      return null;
+    }),
+    weeklyReportService.upsertWeek(getWeekStart(dateKeyStr)).catch((err) => {
+      const code = (err as { code?: string })?.code ?? 'unknown';
+      console.error('[weeklyReportService] upsertWeek failed', {
+        weekStart: getWeekStart(dateKeyStr),
+        code,
+      });
+      return null;
+    }),
+  ]);
 
   await Promise.all([
     queryClient.invalidateQueries({ queryKey: ["dailyMetrics"] }),

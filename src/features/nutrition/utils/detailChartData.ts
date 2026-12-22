@@ -9,9 +9,6 @@ import {
 
 export type MacroKey = 'calories' | 'protein' | 'fat' | 'carbs';
 
-// daily_metrics has actual_calories and actual_protein only. For fat and
-// carbs there is no daily_metrics column; out-of-window days render as
-// null ("no data"), never 0 and never a re-used protein value.
 const ACTUAL_COLUMN_BY_MACRO: Record<MacroKey, 'actual_calories' | 'actual_protein' | null> = {
   calories: 'actual_calories',
   protein: 'actual_protein',
@@ -53,6 +50,17 @@ export interface FetchWindow {
   toDate: string;
 }
 
+// IST calendar date (YYYY-MM-DD) of `value`, or null if the value cannot be
+// parsed into a valid Date. Never throws. Use this in place of
+// getKolkataDateString(new Date(x)) so a malformed timestamp cannot take
+// down a render (getKolkataDateString throws RangeError on Invalid Date).
+export function safeKolkataDateString(value: unknown): string | null {
+  if (value === null || value === undefined || value === '') return null;
+  const date = value instanceof Date ? value : new Date(String(value));
+  if (Number.isNaN(date.getTime())) return null;
+  return getKolkataDateString(date);
+}
+
 // Chart range = goal.created_at -> today. Fetch = chart range + buffer.
 export function computeFetchWindow(
   chartStartDate: string | null,
@@ -80,7 +88,8 @@ export function buildDetailChartData(args: {
 
   const mealsByDate = new Map<string, number>();
   for (const m of meals) {
-    const date = getKolkataDateString(new Date(m.meal_time));
+    const date = safeKolkataDateString(m.meal_time);
+    if (date === null) continue;
     const val = (m as unknown as Record<string, unknown>)[macro];
     if (typeof val !== 'number') continue;
     mealsByDate.set(date, (mealsByDate.get(date) ?? 0) + val);
@@ -94,14 +103,11 @@ export function buildDetailChartData(args: {
 
     let actual: number | null;
     if (inWindow) {
-      // Meals are authoritative inside the fetch window; a missing meal
-      // means the user genuinely logged nothing that day.
       actual = mealsByDate.get(date) ?? 0;
     } else if (actualColumn) {
       const v = (row as unknown as Record<string, unknown>)[actualColumn];
       actual = typeof v === 'number' ? v : null;
     } else {
-      // No daily_metrics column for this macro (fat, carbs) -> no data.
       actual = null;
     }
 
@@ -116,7 +122,6 @@ export function buildDetailChartData(args: {
     byDate.set(date, { date, actual, target });
   }
 
-  // Add meal dates not present in daily_metrics (e.g. today not yet rolled up).
   for (const [date, value] of mealsByDate.entries()) {
     if (!byDate.has(date)) {
       byDate.set(date, { date, actual: value, target: fallbackTarget });

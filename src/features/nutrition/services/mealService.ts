@@ -8,18 +8,30 @@ import { getKolkataStartOfDay, kolkataDateStringToUtcMidnight } from '@/shared/u
 export const mealService = {
     async getMealsInRange(fromIso: string, toIsoExclusive: string): Promise<DbMealLog[]> {
     const userId = await authService.getUserId();
-    const { data, error } = await supabase
-      .from('meal_logs')
-      .select('*')
-      .eq('user_id', userId)
-      .gte('meal_time', fromIso)
-      .lt('meal_time', toIsoExclusive)
-      .order('meal_time', { ascending: true });
-    if (error) {
-      logError(new Error('Error fetching meals in range'), { error, userId, fromIso, toIsoExclusive });
-      throw error;
+    // Supabase caps response size at the project's max_rows (default 1000)
+    // regardless of .limit(). Paginate via .range() until we've drained
+    // the result set or hit a safety cap.
+    const PAGE = 1000;
+    const MAX_ROWS = 10_000;
+    const all: DbMealLog[] = [];
+    for (let offset = 0; offset < MAX_ROWS; offset += PAGE) {
+      const { data, error } = await supabase
+        .from('meal_logs')
+        .select('*')
+        .eq('user_id', userId)
+        .gte('meal_time', fromIso)
+        .lt('meal_time', toIsoExclusive)
+        .order('meal_time', { ascending: true })
+        .range(offset, offset + PAGE - 1);
+      if (error) {
+        logError(new Error('Error fetching meals in range'), { error, userId, fromIso, toIsoExclusive, offset });
+        throw error;
+      }
+      const batch = data || [];
+      all.push(...batch);
+      if (batch.length < PAGE) break;
     }
-    return data || [];
+    return all;
   },
   async getMeals(options?: { days?: number, limit?: number }): Promise<DbMealLog[]> {
     const userId = await authService.getUserId();

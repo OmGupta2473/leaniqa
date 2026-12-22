@@ -14,7 +14,7 @@ import { EmptyState } from '@/shared/components/EmptyState';
 import { useNetworkConnectivity } from '@/shared/hooks/useNetworkConnectivity';
 import { ProteinDetailSkeleton } from '@/shared/components/Skeletons';
 import { getKolkataDateString, shiftKolkataDateString, kolkataDateStringToUtcMidnight } from "@/shared/utils/timezone";
-import { buildDetailChartData, computeFetchWindow, type MacroKey } from "../utils/detailChartData";
+import { buildDetailChartData, computeFetchWindow, safeKolkataDateString, type MacroKey } from "../utils/detailChartData";
 
 const AnimatedNumber = memo(function AnimatedNumber({ value, duration = 800 }: { value: number; duration?: number }) {
   const [displayValue, setDisplayValue] = useState(0);
@@ -60,13 +60,6 @@ const AnimatedNumber = memo(function AnimatedNumber({ value, duration = 800 }: {
   return <span ref={elementRef}>{displayValue}</span>;
 });
 
-function getLocalDateString(d: Date = new Date()) {
-  const year = d.getFullYear();
-  const month = String(d.getMonth() + 1).padStart(2, '0');
-  const day = String(d.getDate()).padStart(2, '0');
-  return `${year}-${month}-${day}`;
-}
-
 export function ProteinDetailPage() {
   const navigate = useNavigate();
   const isOnline = useNetworkConnectivity();
@@ -74,6 +67,11 @@ export function ProteinDetailPage() {
   const { data: metrics = [], isLoading: isMetricsLoading } = useQuery({ queryKey: ["dailyMetrics"], queryFn: () => reportService.getDailyMetrics() });
   const { data: profile } = useQuery({ queryKey: ["profile"], queryFn: () => profileService.getProfile() });
   const { data: goal } = useQuery({ queryKey: ["goal"], queryFn: () => profileService.getGoal() });
+
+  const todayStr = getKolkataDateString();
+  const chartStartDate = safeKolkataDateString(goal?.created_at);
+  const fetchWindow = computeFetchWindow(chartStartDate, todayStr);
+
   const { data: meals = [], isLoading: isMealsLoading } = useQuery({
     queryKey: ["meals", "detail", fetchWindow.fromDate, fetchWindow.toDate],
     queryFn: () => mealService.getMealsInRange(
@@ -95,14 +93,9 @@ export function ProteinDetailPage() {
 
   const MACRO_TOLERANCE = { protein: 5, fat: 5, carbs: 20 } as const;
 
-  const todayStr = getLocalDateString();
-  const todayMeals = meals.filter(m => {
-    const d = new Date(m.meal_time);
-    const dateStr = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-    return dateStr === todayStr;
-  });
+  const todayMeals = meals.filter(m => safeKolkataDateString(m.meal_time) === todayStr);
   const proteinConsumed = Math.round(todayMeals.reduce((acc, m) => acc + m[macro], 0) * 10) / 10;
-  
+
   const chartData = useMemo(() => {
     const base = buildDetailChartData({
       metrics,
@@ -111,7 +104,7 @@ export function ProteinDetailPage() {
       inWindowStartDate: fetchWindow.fromDate,
       fallbackTarget: target_protein,
     });
-    // Today's override — preserved exactly as before.
+    // Today's override — preserved.
     const todayIdx = base.findIndex(r => r.date === todayStr);
     if (todayIdx >= 0) {
       base[todayIdx] = { ...base[todayIdx], actual: proteinConsumed, target: target_protein };
@@ -120,63 +113,6 @@ export function ProteinDetailPage() {
     }
     return base;
   }, [metrics, meals, todayStr, proteinConsumed, target_protein, macro, fetchWindow.fromDate]);
-    
-    // Group all meals by date
-    const mealsByDate = meals.reduce((acc: any, m: any) => {
-      const dateStr = getKolkataDateString(new Date(m.meal_time));
-      if (!acc[dateStr]) acc[dateStr] = 0;
-      acc[dateStr] += m[macro];
-      return acc;
-    }, {});
-
-    // Overwrite actuals with dynamically aggregated meals, but do NOT zero
-    // days outside the meals fetch window. daily_metrics is the source of
-    // truth for older days (e.g. Nov 11-14 when the 35-day meal fetch has
-    // moved past them). Only fall back to 0 when daily_metrics has no value.
-    logs.forEach(l => {
-      if (mealsByDate[l.date] !== undefined) {
-        l.actual_protein = mealsByDate[l.date];
-      } else if (l.actual_protein == null) {
-        l.actual_protein = 0;
-      }
-    });
-
-    const logDates = new Set(logs.map(l => l.date));
-    Object.keys(mealsByDate).forEach(dateStr => {
-      if (!logDates.has(dateStr)) {
-        logs.push({
-          date: dateStr,
-          actual_protein: mealsByDate[dateStr],
-          target_protein: target_protein,
-          actual_calories: 0,
-          target_calories: 0,
-          user_id: "", score: 0
-        });
-      }
-    });
-
-    const todayIdx = logs.findIndex(l => l.date === todayStr);
-    if (todayIdx >= 0) {
-      logs[todayIdx] = { ...logs[todayIdx], actual_protein: proteinConsumed, target_protein };
-    } else {
-      logs.push({
-        date: todayStr,
-        actual_calories: 0, user_id: "", score: 0,
-        actual_protein: proteinConsumed,
-        target_calories: 0,
-        target_protein,
-      });
-    }
-    return logs;
-  }, [metrics, meals, todayStr, proteinConsumed, target_protein, macro]);
-
-  const chartData = useMemo(() => {
-    return chartLogs.map(l => ({
-      date: l.date,
-      actual: l.actual_protein,
-      target: l.target_protein
-    }));
-  }, [chartLogs]);
 
   const slots = [
     { id: 'breakfast', label: 'Breakfast', items: todayMeals.filter(m => m.meal_slot === 'breakfast') },
@@ -242,12 +178,12 @@ export function ProteinDetailPage() {
           <span className="text-[40px] font-bold text-white tracking-tighter leading-none"><AnimatedNumber value={proteinConsumed} /></span>
         </div>
         <div className="text-[13px] text-zinc-500 font-medium mb-8 tracking-wide">of {target_protein} g</div>
-        
+
         {/* Progress bar */}
         <div className="w-full max-w-[280px] progress-track h-2 rounded-full overflow-hidden bg-[rgba(255,255,255,0.1)] shadow-inner">
-          <div 
-            className="h-full rounded-full transition-all duration-1000 ease-out bg-[#378ADD]" 
-            style={{ width: mounted ? `${Math.min(100, proPct * 100)}%` : '0%' }} 
+          <div
+            className="h-full rounded-full transition-all duration-1000 ease-out bg-[#378ADD]"
+            style={{ width: mounted ? `${Math.min(100, proPct * 100)}%` : '0%' }}
           />
         </div>
       </motion.div>
@@ -255,12 +191,12 @@ export function ProteinDetailPage() {
       {/* 7-Day History Chart */}
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.1 }} className="rounded-[20px] bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)] p-4 mb-5 shadow-sm backdrop-blur-xl">
         <div className="text-[12px] font-semibold text-[rgba(235,235,245,0.5)] uppercase tracking-widest mb-2">Daily {macro} history</div>
-        <DailyHistoryChart 
-          logs={chartData} 
-          todayStr={todayStr} 
-          startDateStr={goal?.created_at ? getLocalDateString(new Date(goal.created_at)) : undefined}
-          unit="g" 
-          type="protein" 
+        <DailyHistoryChart
+          logs={chartData}
+          todayStr={todayStr}
+          startDateStr={safeKolkataDateString(goal?.created_at) ?? undefined}
+          unit="g"
+          type="protein"
           hitTolerance={MACRO_TOLERANCE[macro]}
           targetOverride={target_protein}
         />
@@ -269,7 +205,7 @@ export function ProteinDetailPage() {
       {/* Meal Breakdown Section */}
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: 0.2 }} className="stagger-children">
         <div className="text-[12px] font-semibold text-[rgba(235,235,245,0.5)] uppercase tracking-widest mb-4 px-1">Today's Meals</div>
-        
+
         {todayMeals.length === 0 ? (
           <EmptyState
             icon={Utensils}
