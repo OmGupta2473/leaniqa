@@ -82,7 +82,7 @@ values ('cccc0000-0000-0000-0000-000000000001',
 
 insert into public.promo_redemptions (
   id, user_id, promo_code_id, gym_id, redeemed_at,
-  premium_until, membership_until, grants_tier,
+  premium_until, membership_until, base_entitlement_end, stacked_days, stacked_on_source, grants_tier,
   share_meal_data, share_name,
   consent_granted_at, consent_revoked_at
 ) values (
@@ -93,6 +93,9 @@ insert into public.promo_redemptions (
   now(),
   now() + interval '30 days',
   now() + interval '30 days',
+  now() + interval '30 days',
+  0,
+  null,
   true,
   true, true, now(), null
 );
@@ -324,11 +327,13 @@ begin
       30, 'male', 175, 75, 'moderate', 2400, 140
     );
     insert into public.promo_redemptions (id, user_id, promo_code_id, gym_id, redeemed_at,
-      premium_until, membership_until, grants_tier, share_meal_data, share_name,
+      premium_until, membership_until, base_entitlement_end, stacked_days, stacked_on_source,
+      grants_tier, share_meal_data, share_name,
       consent_granted_at, consent_revoked_at)
     values (gen_random_uuid(), v_uid, 'cccc0000-0000-0000-0000-000000000001',
       'aaaa0000-0000-0000-0000-000000000001', now(),
-      now() + interval '30 days', now() + interval '30 days', false, false, false, null, now());
+      now() + interval '30 days', now() + interval '30 days', now() + interval '30 days',
+      0, null, false, false, false, null, now());
   end loop;
 
   v_uid := '00000000-0000-0000-0000-000000000201';
