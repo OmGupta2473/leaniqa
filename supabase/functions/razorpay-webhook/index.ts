@@ -1,5 +1,6 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+import { routeSubscriptionWebhook } from "../_shared/gymWebhookRoute.ts";
 
 // Razorpay calls this endpoint from their servers, without a Supabase JWT.
 // This function MUST be deployed with --no-verify-jwt.
@@ -100,10 +101,12 @@ interface RazorpayPaymentEntity {
   currency: string;
   status: string;
   notes?: Record<string, string> | null;
+  subscription_id?: string | null;
 }
 
 interface RazorpayWebhookPayload {
   event?: string;
+  created_at?: number;
   payload?: {
     subscription?: {
       entity?: RazorpaySubscriptionEntity;
@@ -314,6 +317,32 @@ serve(async (req) => {
 
   const subscription = payload.payload?.subscription?.entity;
 
+  // Gym subscriptions are routed before personal-plan notes are inspected.
+  // This path only calls apply_gym_billing_event and can never provision a
+  // user's Leaniqa subscription.
+  const gymSubscription = await routeSubscriptionWebhook(
+    subscription?.notes,
+    async () => true,
+    async () => false,
+  );
+  if (gymSubscription) {
+    const periodEnd = unixToIso(subscription.current_end) ??
+      new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    const { data, error } = await admin.rpc("apply_gym_billing_event", {
+      p_event_id: eventId,
+      p_subscription_id: subscription.id,
+      p_event_type: eventType,
+      p_period_end: periodEnd,
+      p_plan_id: subscription.plan_id,
+      p_event_at: unixToIso(payload.created_at) ?? new Date().toISOString(),
+    });
+    if (error) {
+      console.error("Gym billing webhook update failed", { eventId, code: error.code, message: error.message });
+      return json({ error: "db_update_failed" }, 500);
+    }
+    return json({ ok: true, gym_billing: data });
+  }
+
   // Nothing to reconcile — record and return.
   if (!subscription) {
     console.log("Webhook event with no subscription entity", {
@@ -323,6 +352,7 @@ serve(async (req) => {
     return json({ ok: true, ignored: true });
   }
 
+  if (!subscription) return json({ ok: true, ignored: true });
   const notes = subscription.notes ?? {};
   const userId = notes.lean_iqa_user_id;
   const requestedPlan = notes.lean_iqa_plan;
