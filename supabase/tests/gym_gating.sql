@@ -767,10 +767,10 @@ declare
   v_until    timestamptz;
   v_diff     interval;
 begin
-  -- Gym A is at cap (5 active: grandfathered fixture + free user from Test 3
-  -- + 3 fill users from Test 7; paid user from Test 5 expired in Test 6). Raise the cap
-  -- for this test so the interval is measurable. Rolled back with the
-  -- transaction.
+  -- Four promo memberships are active here (the free redemption from Test 3
+  -- and three fillers from Test 7). The paid Test 5 row expired in Test 6 and
+  -- the grandfathered Test 2 row expired in Test 11b. Raise the cap to isolate
+  -- the interval check from gym capacity. Rolled back with the transaction.
   update public.gyms
      set max_members = 10
    where id = 'aaaa0000-0000-0000-0000-000000000001';
