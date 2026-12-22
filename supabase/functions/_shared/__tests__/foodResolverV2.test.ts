@@ -606,7 +606,7 @@ describe('foodResolverV2 ? non-food modifier clauses', () => {
       oil_review_needed: false,
       was_ambiguous: false,
       kb_confidence: 0.95,
-    } as ResolvedItem;
+    } as unknown as ResolvedItem;
     db.memory.set(`${TEST_USER}:150g raw chicken breast`, {
       user_id: TEST_USER,
       normalized_text: '150g raw chicken breast',
@@ -1096,7 +1096,7 @@ describe('foodResolverV2 ? non-food modifier clauses', () => {
     );
     expect(r.items[0].weight_basis).toBe('raw');
     expect(r.items[0].user_stated_state).toBe('raw');
-    expect(r.assumptions).toContain('Raw weight before cooking used.');
+    expect(r.assumptions).toContain('Using raw weight before cooking.');
   });
 
   it('marks cooked rice and emits the cooked-basis message (not "Assumed")', async () => {
@@ -1123,7 +1123,7 @@ describe('foodResolverV2 ? non-food modifier clauses', () => {
     expect(r.items[0].user_stated_state).toBe('none');
     expect(r.items[0].assumed_state).toBe('cooked');
     expect(r.assumptions).toContain(
-      "Assumed cooked weight. If you weighed it before cooking, add 'raw'.",
+      "Assumed cooked weight (as served). If you weighed it before cooking, add 'raw'.",
     );
   });
 
@@ -1169,8 +1169,8 @@ describe('foodResolverV2 ? non-food modifier clauses', () => {
     );
     expect(r.items.map((item) => item.weight_basis)).toEqual(['cooked', 'raw']);
     expect(r.assumptions).toEqual([
-      "Assumed cooked weight. If you weighed it before cooking, add 'raw'.",
-      'Raw weight before cooking used.',
+      "Assumed cooked weight (as served). If you weighed it before cooking, add 'raw'.",
+      'Using raw weight before cooking.',
     ]);
   });
 
@@ -1341,7 +1341,7 @@ describe('foodResolverV2 — raw-vs-cooked basis (2026-11-22)', () => {
     expect(r.items[0].user_stated_state).toBe('none');
     expect(r.items[0].assumed_state).toBe('cooked');
     expect(r.assumptions).toContain(
-      "Assumed cooked weight. If you weighed it before cooking, add 'raw'.",
+      "Assumed cooked weight (as served). If you weighed it before cooking, add 'raw'.",
     );
   });
 
@@ -1355,7 +1355,7 @@ describe('foodResolverV2 — raw-vs-cooked basis (2026-11-22)', () => {
     expect(r.items[0].weight_basis).toBe('raw');
     expect(r.items[0].user_stated_state).toBe('raw');
     expect(r.items[0].assumed_state).toBeNull();
-    expect(r.assumptions).toContain('Raw weight before cooking used.');
+    expect(r.assumptions).toContain('Using raw weight before cooking.');
   });
 
   it('T-BASIS-03: 100g cooked rice → "Cooked weight used." (not Assumed)', async () => {
@@ -1385,7 +1385,7 @@ describe('foodResolverV2 — raw-vs-cooked basis (2026-11-22)', () => {
     expect(r.items[0].was_ambiguous).toBe(false);
     expect(r.items[0].requires_confirmation).toBe(false);
     expect(r.assumptions).toContain(
-      'Raw weight before cooking used. Example: 100g raw chicken breast cooked.',
+      'Raw weight before cooking used.',
     );
   });
 
@@ -1605,7 +1605,7 @@ describe('foodResolverV2 — raw-vs-cooked basis (2026-11-22)', () => {
       expect(r.items[0].user_stated_state).toBe('none');
       expect(r.items[0].assumed_state).toBe('cooked');
       expect(r.assumptions).toContain(
-        "Assumed cooked weight. If you weighed it before cooking, add 'raw'.",
+        "Assumed cooked weight (as served). If you weighed it before cooking, add 'raw'.",
       );
     });
 
@@ -1619,7 +1619,7 @@ describe('foodResolverV2 — raw-vs-cooked basis (2026-11-22)', () => {
       expect(r.items[0].weight_basis).toBe('raw');
       expect(r.items[0].user_stated_state).toBe('raw');
       expect(r.items[0].assumed_state).toBeNull();
-      expect(r.assumptions).toContain('Raw weight before cooking used.');
+      expect(r.assumptions).toContain('Using raw weight before cooking.');
     });
 
     it('T-BASIS-03: 100g cooked rice → "Cooked weight used." (not Assumed)', async () => {
@@ -1648,7 +1648,7 @@ describe('foodResolverV2 — raw-vs-cooked basis (2026-11-22)', () => {
       expect(r.items[0].weight_basis).toBe('raw');
       expect(r.items[0].user_stated_state).toBe('raw');
       expect(r.assumptions).toContain(
-        'Raw weight before cooking used. Example: 100g raw chicken breast cooked.',
+        'Raw weight before cooking used.',
       );
     });
 

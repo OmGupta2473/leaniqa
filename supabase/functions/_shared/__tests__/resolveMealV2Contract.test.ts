@@ -85,7 +85,7 @@ describe('resolve-meal-v2 response contract', () => {
       quantity_source: 'user_provided',
     });
     expect(result.assumptions).toContain(
-      "Assumed cooked weight. If you weighed it before cooking, add 'raw'.",
+      "Assumed cooked weight (as served). If you weighed it before cooking, add 'raw'.",
     );
     expect(result.assumptions).not.toContain(
       'Oil content not specified for rice; verify if important.',

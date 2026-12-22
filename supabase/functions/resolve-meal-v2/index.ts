@@ -44,6 +44,8 @@ import {
 import type { FoodPortionRow } from "../_shared/portionLookup.ts";
 import type { FoodVariantRow } from "../_shared/foodVariants.ts";
 import { aiNameOnlyResolve } from "../_shared/aiNameOnlyResolver.ts";
+import { RequestTimer } from "../_shared/requestTimer.ts";
+import { TtlCache } from "../_shared/kbCache.ts";
 
 // =============================================================================
 // CORS + JSON helpers
@@ -101,10 +103,18 @@ type RequestBody = z.infer<typeof RequestSchema>;
 // two Phase 6.7 additions (getFoodPortions, getAllAmbiguousTerms).
 // =============================================================================
 
+// Module-level TTL caches (60s) shared across requests in the same isolate.
+const FOOD_CACHE = new TtlCache<FoodRow | null>();
+const ALIAS_CACHE = new TtlCache<AliasRow | null>();
+const PORTIONS_CACHE = new TtlCache<FoodPortionRow[]>();
+const AMBIGUOUS_TERMS_CACHE = new TtlCache<string[]>();
+
 class SupabaseResolverDbV2 implements ResolverDb {
   constructor(private readonly supabase: ReturnType<typeof createClient>) {}
 
   async getFoodByCanonicalName(canonicalName: string): Promise<FoodRow | null> {
+    const cached = FOOD_CACHE.get(canonicalName);
+    if (cached !== undefined) return cached;
     const { data, error } = await this.supabase
       .from("foods")
       .select("*")
@@ -113,7 +123,39 @@ class SupabaseResolverDbV2 implements ResolverDb {
       .limit(1)
       .maybeSingle();
     if (error) return null;
-    return (data as FoodRow | null) ?? null;
+    const food = (data as FoodRow | null) ?? null;
+    FOOD_CACHE.set(canonicalName, food);
+    return food;
+  }
+
+  async getFoodsByCanonicalNames(names: string[]): Promise<Map<string, FoodRow>> {
+    const out = new Map<string, FoodRow>();
+    if (names.length === 0) return out;
+    const { data, error } = await this.supabase
+      .from("foods")
+      .select("*")
+      .in("canonical_name", names)
+      .order("source_rank", { ascending: true });
+    if (error || !data) return out;
+    for (const row of data as FoodRow[]) {
+      if (!out.has(row.canonical_name)) out.set(row.canonical_name, row);
+    }
+    return out;
+  }
+
+  async getAliasesByKeys(keys: string[]): Promise<Map<string, AliasRow>> {
+    const out = new Map<string, AliasRow>();
+    if (keys.length === 0) return out;
+    const { data, error } = await this.supabase
+      .from("food_aliases")
+      .select("alias, food_id, portion_grams, portion_unit, confidence")
+      .in("alias", keys)
+      .order("confidence", { ascending: false });
+    if (error || !data) return out;
+    for (const row of data as AliasRow[]) {
+      if (!out.has(row.alias)) out.set(row.alias, row);
+    }
+    return out;
   }
 
   async getFoodsByIds(ids: number[]): Promise<FoodRow[]> {
@@ -127,6 +169,8 @@ class SupabaseResolverDbV2 implements ResolverDb {
   }
 
   async getAliasByKey(alias: string): Promise<AliasRow | null> {
+    const cached = ALIAS_CACHE.get(alias);
+    if (cached !== undefined) return cached;
     const { data, error } = await this.supabase
       .from("food_aliases")
       .select("alias, food_id, portion_grams, portion_unit, confidence")
@@ -135,7 +179,9 @@ class SupabaseResolverDbV2 implements ResolverDb {
       .limit(1)
       .maybeSingle();
     if (error) return null;
-    return (data as AliasRow | null) ?? null;
+    const row = (data as AliasRow | null) ?? null;
+    ALIAS_CACHE.set(alias, row);
+    return row;
   }
 
   async fuzzySearchAliases(
@@ -254,30 +300,52 @@ class SupabaseResolverDbV2 implements ResolverDb {
   // ---------------------------------------------------------------------------
 
   async getFoodPortions(foodId: number): Promise<FoodPortionRow[]> {
+    const cached = PORTIONS_CACHE.get(String(foodId));
+    if (cached !== undefined) return cached;
     const { data, error } = await this.supabase
       .from("food_portions")
-      .select("unit, grams, is_default, confidence")
+      .select("unit, grams, is_default, confidence, piece_grams_min, piece_grams_max")
       .eq("food_id", foodId);
     if (error) return [];
-    return (data ?? []).map((r: {
+    const rows = (data ?? []).map((r: {
       unit: string;
       grams: number | string;
       is_default: boolean;
       confidence: number | string;
+      piece_grams_min?: number | string | null;
+      piece_grams_max?: number | string | null;
     }) => ({
       unit: r.unit,
       grams: typeof r.grams === "string" ? parseFloat(r.grams) : r.grams,
       is_default: r.is_default,
       confidence: typeof r.confidence === "string" ? parseFloat(r.confidence) : r.confidence,
+      piece_grams_min:
+        r.piece_grams_min != null
+          ? typeof r.piece_grams_min === "string"
+            ? parseFloat(r.piece_grams_min)
+            : r.piece_grams_min
+          : null,
+      piece_grams_max:
+        r.piece_grams_max != null
+          ? typeof r.piece_grams_max === "string"
+            ? parseFloat(r.piece_grams_max)
+            : r.piece_grams_max
+          : null,
     }));
+    PORTIONS_CACHE.set(String(foodId), rows);
+    return rows;
   }
 
   async getAllAmbiguousTerms(): Promise<string[]> {
+    const cached = AMBIGUOUS_TERMS_CACHE.get("all");
+    if (cached !== undefined) return cached;
     const { data, error } = await this.supabase
       .from("food_ambiguous_terms")
       .select("term");
     if (error) return [];
-    return (data ?? []).map((r: { term: string }) => r.term);
+    const terms = (data ?? []).map((r: { term: string }) => r.term);
+    AMBIGUOUS_TERMS_CACHE.set("all", terms);
+    return terms;
   }
 
   // ---------------------------------------------------------------------------
@@ -325,6 +393,7 @@ serve(async (req) => {
 
   const requestId = crypto.randomUUID();
   const startedAt = Date.now();
+  const timer = new RequestTimer();
 
   // ---- 1. Body ------------------------------------------------------------
   let body: RequestBody;
@@ -380,6 +449,7 @@ serve(async (req) => {
   }
 
   // ---- 3. Resolve (KB-primary only) ---------------------------------------
+  timer.mark("edge_start");
   const config: ResolverConfig = { ...DEFAULT_RESOLVER_CONFIG };
   const db = new SupabaseResolverDbV2(supabase);
 
@@ -397,6 +467,7 @@ serve(async (req) => {
       db,
       config,
     );
+    timer.mark("kb_lookup");
   } catch (err) {
     console.error(JSON.stringify({
       level: "error",
@@ -504,7 +575,15 @@ serve(async (req) => {
     }
   }
 
+
   // ---- 4. Log -------------------------------------------------------------
+  timer.mark("ai_call");
+  console.log(JSON.stringify({
+    level: "info",
+    stage: "timing",
+    request_id: requestId,
+    stages: timer.asObject(),
+  }));
   try {
     await supabase.from("meal_resolution_log").insert({
       user_id: user.id,

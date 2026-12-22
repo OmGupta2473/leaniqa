@@ -81,8 +81,10 @@ export function pickVariant(
   requestedSlug: string | null,
 ): FoodVariantRow | null {
   if (requestedSlug) {
-    const exact = rows.find((r) => r.variant_slug === requestedSlug);
-    if (exact) return exact;
+    // Fix 6: user requested a specific variant (e.g. "no oil" → 'no_oil').
+    // Do NOT fall back to is_default — that could give the user oil when
+    // they said no oil. Return null so no variant delta is applied.
+    return rows.find((r) => r.variant_slug === requestedSlug) ?? null;
   }
   return rows.find((r) => r.is_default) ?? null;
 }

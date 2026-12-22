@@ -36,6 +36,8 @@ import {
   pickVariant,
   type FoodVariantRow,
 } from './foodVariants.ts';
+import { isBasisSensitiveCategory } from './basisSensitiveCategories.ts';
+import { DISH_OIL_DEFAULTS, inferDishType, isCookedIndianDishByName } from './oilDefaults.ts';
 
 // =============================================================================
 // Types
@@ -148,7 +150,8 @@ export type MatchLayer =
   | 'alias'
   | 'local_search'
   | 'user_selection'
-  | 'ambiguous';
+  | 'ambiguous'
+  | 'oil_default';
 
 export type ResolutionType = 'matched' | 'default_guess' | 'unknown';
 export type WeightBasis = 'raw' | 'cooked' | 'finished' | 'unknown';
@@ -203,6 +206,12 @@ export interface ResolvedItem {
   oil_grams?: number | null;
   /** 2026-12-04 — user-facing "Assumed: ..." string from the variant. */
   assumption_text?: string | null;
+  /** Fix 5 — number of pieces the user stated alongside total grams. */
+  piece_count?: number;
+  /** Fix 5 — explicit per-piece weight in grams when user said "Xg each". */
+  per_piece_grams?: number;
+  /** Fix 5 — user-facing "Treated Xg as the total weight for about N pieces..." message. */
+  piece_weight_assumption?: string | null;
 }
 
 export interface UnresolvedItem {
@@ -221,6 +230,10 @@ export interface ParsedItem {
   raw_food_name?: string;
   weight_basis_hint?: WeightBasis;
   range?: [number, number];
+  /** Fix 5 — piece count stated by user (informational when grams is present). */
+  piece_count?: number;
+  /** Fix 5 — explicit per-piece weight in grams when user said "Xg each". */
+  per_piece_grams?: number;
 }
 
 export interface ResolverInput {
@@ -287,6 +300,9 @@ export interface ResolverDb {
   getFoodByCanonicalName(canonicalName: string): Promise<FoodRow | null>;
   getFoodsByIds(ids: number[]): Promise<FoodRow[]>;
   getAliasByKey(alias: string): Promise<AliasRow | null>;
+  /** Optional batch lookups. Callers fall back to sequential when absent. */
+  getFoodsByCanonicalNames?(names: string[]): Promise<Map<string, FoodRow>>;
+  getAliasesByKeys?(keys: string[]): Promise<Map<string, AliasRow>>;
   fuzzySearchAliases(term: string, limit: number, minSimilarity: number): Promise<ScoredAlias[]>;
   fuzzySearchFoods(term: string, limit: number, minSimilarity: number): Promise<ScoredFood[]>;
   getAmbiguousCandidates(term: string): Promise<AmbiguousCandidate[]>;
@@ -473,16 +489,19 @@ function computeBasisAssumption(
   const isPrepared = (prepState != null && preparedStates.has(prepState)) || looksPrepared;
   const isRaw = prepState === 'raw' || looksRaw;
 
-  // Raw vs cooked materially differs only for these categories. Fruits,
-  // packaged snacks, and beverages are excluded — no basis assumption
-  // there (per 2026-11-22 spec correction #11).
-  const basisSensitiveCategories = new Set([
-    'rice', 'grain', 'dal', 'legume', 'vegetable', 'paneer',
-    'nonveg', 'egg', 'bread', 'meat',
-  ]);
-  const categoryIsSensitive = basisSensitiveCategories.has(
-    (food.category ?? '').toLowerCase().trim(),
-  );
+  // Raw vs cooked materially differs only for sensitive categories. The
+  // allow-list lives in one constants file (`basisSensitiveCategories.ts`)
+  // and matches prod `food_categories.slug` values. Fruit, raw vegetables,
+  // dairy, beverages, bread/roti, snacks, sweets are excluded.
+  const categoryIsSensitive = isBasisSensitiveCategory(food.category);
+
+  // Non-sensitive categories (fruit, dairy, bread/roti, beverages, snacks,
+  // sweets, raw_vegetable, oil) never emit basis messages and never raise
+  // conflicts. "Raw papaya", "cooked milk", "raw roti" are silently accepted
+  // — state does not materially affect macros.
+  if (!categoryIsSensitive) {
+    return { assumption: null, conflict: false };
+  }
 
   // 1. Conflicts — user-stated basis contradicts the matched entity.
   if (userSaidRaw && isPrepared) {
@@ -498,15 +517,20 @@ function computeBasisAssumption(
     };
   }
 
-  // 2. Explicit raw (valid).
+  // 2. Explicit raw (valid). Only for sensitive categories — "raw papaya"
+  //    or "raw banana" on a fruit where raw/cooked doesn't affect macros
+  //    is ignored silently, no message, no conflict.
   if (userSaidRaw) {
+    if (!categoryIsSensitive) {
+      return { assumption: null, conflict: false };
+    }
     const rawThenCooked =
       rawFoodName != null &&
       /\b(?:cooked|boiled|steamed|grilled|fried|roasted|baked)\b/i.test(rawFoodName);
     if (rawThenCooked) {
       if (hasGrams) {
         return {
-          assumption: `Raw weight before cooking used. Example: 100g raw chicken breast cooked.`,
+          assumption: `Raw weight before cooking used.`,
           conflict: false,
         };
       }
@@ -524,17 +548,24 @@ function computeBasisAssumption(
         conflict: false,
       };
     }
-    return { assumption: `Raw weight before cooking used.`, conflict: false };
+    return { assumption: `Using raw weight before cooking.`, conflict: false };
   }
 
-  // 3. Explicit cooked (valid).
+  // 3. Explicit cooked (valid). Only for sensitive categories.
   if (userSaidCooked) {
+    if (!categoryIsSensitive) {
+      return { assumption: null, conflict: false };
+    }
     return { assumption: `Cooked weight used.`, conflict: false };
   }
 
   // 4. No state, matched a prepared-dish entity by keyword → as-served.
   //    Emitted regardless of grams (the user named a dish, not a gram weight).
+  //    Still gated by sensitive categories: "butter naan" (bread) stays silent.
   if (looksPrepared) {
+    if (!categoryIsSensitive) {
+      return { assumption: null, conflict: false };
+    }
     return { assumption: `Cooked/as-served weight used.`, conflict: false };
   }
 
@@ -546,11 +577,15 @@ function computeBasisAssumption(
   }
 
   // 6. No state, grams provided. Emit based on the RESOLVED basis +
-  //    basis-sensitive category gate (this is the fix for mixed-meal test).
+  //    basis-sensitive category gate. The old `|| isPrepared` bypass let
+  //    dairy/fruit/bread foods fire the cooked-basis message whenever
+  //    preparation_state='cooked' (which R1.1 set for all categorized
+  //    foods). Confirmed by meal_resolution_log: 200ml milk and 180g curd
+  //    emitted the message. Dropped.
   if (weightBasis === 'cooked') {
-    if (categoryIsSensitive || isPrepared) {
+    if (categoryIsSensitive) {
       return {
-        assumption: `Assumed cooked weight. If you weighed it before cooking, add 'raw'.`,
+        assumption: `Assumed cooked weight (as served). If you weighed it before cooking, add 'raw'.`,
         conflict: false,
       };
     }
@@ -563,9 +598,10 @@ function computeBasisAssumption(
         conflict: false,
       };
     }
-    if (isRaw || categoryIsSensitive) {
+    if (categoryIsSensitive) {
+      // Fix 6 spec: unstated hint + raw entity → "Used raw-weight macros. Add 'cooked' for cooked-weight values."
       return {
-        assumption: `Raw weight used. If you weighed it after cooking, add 'cooked'.`,
+        assumption: `Used raw-weight macros. Add 'cooked' for cooked-weight values.`,
         conflict: false,
       };
     }
@@ -735,6 +771,54 @@ export function normalizeInput(input: string): string {
   return s;
 }
 
+/**
+ * Fix 5 — extract piece count, per-piece weight, and total weight hints
+ * from a food name fragment. Returns the cleaned food name and metadata.
+ */
+function extractPieceMetadata(foodName: string): {
+  cleaned: string;
+  pieceCount: number | null;
+  perPieceGrams: number | null;
+  totalWeightGrams: number | null;
+} {
+  let cleaned = foodName;
+  let pieceCount: number | null = null;
+  let perPieceGrams: number | null = null;
+  let totalWeightGrams: number | null = null;
+
+  // "40g each", "40g per piece", "40g a piece", "40g apiece"
+  const perPieceRe = /\b(\d+(?:\.\d+)?)\s*g\s+(?:each|per\s+piece|a\s+piece|apiece)\b/i;
+  const m1 = cleaned.match(perPieceRe);
+  if (m1) {
+    perPieceGrams = Number(m1[1]);
+    cleaned = cleaned.replace(m1[0], ' ');
+  }
+
+  // "around 6 small chicken pieces", "about 6 pieces", "(6 pieces)", "6 pcs"
+  const pieceCountRe = /\(?\s*(?:around|about|approx(?:imately)?|roughly|~)?\s*(\d+)\s*(?:small|medium|large|tiny|big)?\s*(?:[a-z]+\s+)?(?:pieces?|pcs?)\s*\)?/i;
+  const m2 = cleaned.match(pieceCountRe);
+  if (m2) {
+    pieceCount = Number(m2[1]);
+    cleaned = cleaned.replace(m2[0], ' ');
+  }
+
+  // "(200g)" or "200g total"
+  const totalRe = /\(?\s*(\d+(?:\.\d+)?)\s*g\s*(?:total)?\s*\)?/i;
+  const m3 = cleaned.match(totalRe);
+  if (m3) {
+    totalWeightGrams = Number(m3[1]);
+    cleaned = cleaned.replace(m3[0], ' ');
+  }
+
+  cleaned = cleaned
+    .replace(/\b(?:around|about|approx(?:imately)?|roughly)\b/gi, ' ')
+    .replace(/\b(?:per|a)\s+piece\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  return { cleaned, pieceCount, perPieceGrams, totalWeightGrams };
+}
+
 function splitIntoItems(normalized: string): ParsedItem[] {
   const parts = normalized.split(/\s+and\s+/).filter(Boolean);
   const items: ParsedItem[] = [];
@@ -792,12 +876,43 @@ function splitIntoItems(normalized: string): ParsedItem[] {
       }
     }
 
+    // Fix 5: piece count / per-piece / total weight extraction
+    const pieceMeta = extractPieceMetadata(resolvedFood);
+    let finalFood = pieceMeta.cleaned || resolvedFood;
+    let finalQty = quantity;
+    let finalUnit = resolvedUnit;
+    let pieceCount: number | undefined = pieceMeta.pieceCount ?? undefined;
+    let perPieceGrams: number | undefined = pieceMeta.perPieceGrams ?? undefined;
+
+    // If food ends with "piece(s)" and no unit yet, infer unit=piece
+    if (!finalUnit && /\bpieces?\s*$/i.test(finalFood) && qtyStr) {
+      finalUnit = 'piece';
+      finalFood = finalFood.replace(/\bpieces?\s*$/i, '').trim();
+    }
+
+    // Apply total-weight / per-piece overrides
+    if (pieceMeta.totalWeightGrams != null) {
+      finalQty = pieceMeta.totalWeightGrams;
+      finalUnit = 'g';
+    } else if (perPieceGrams != null) {
+      if (finalUnit === 'piece' && qtyStr) {
+        pieceCount = quantity;
+        finalQty = quantity * perPieceGrams;
+        finalUnit = 'g';
+      } else if (pieceCount != null) {
+        finalQty = pieceCount * perPieceGrams;
+        finalUnit = 'g';
+      }
+    }
+
     items.push({
       raw_text: part.trim(),
-      quantity,
-      unit: resolvedUnit,
-      food_name: resolvedFood,
+      quantity: finalQty,
+      unit: finalUnit,
+      food_name: finalFood,
       raw_food_name: foodRaw,
+      ...(pieceCount != null ? { piece_count: pieceCount } : {}),
+      ...(perPieceGrams != null ? { per_piece_grams: perPieceGrams } : {}),
     });
   }
 
@@ -865,9 +980,22 @@ async function tryExactAny(
   db: ResolverDb,
 ): Promise<{ food: FoodRow } | null> {
   const seen = new Set<string>();
+  const unique: string[] = [];
   for (const name of names) {
     if (!name || seen.has(name)) continue;
     seen.add(name);
+    unique.push(name);
+  }
+  if (unique.length === 0) return null;
+  if (db.getFoodsByCanonicalNames) {
+    const map = await db.getFoodsByCanonicalNames(unique);
+    for (const name of unique) {
+      const food = map.get(name);
+      if (food) return { food };
+    }
+    return null;
+  }
+  for (const name of unique) {
     const food = await db.getFoodByCanonicalName(name);
     if (food) return { food };
   }
@@ -955,10 +1083,22 @@ async function tryAliasAny(
   keys.push(foodName);
 
   const seen = new Set<string>();
+  const unique: string[] = [];
   for (const key of keys) {
     if (seen.has(key)) continue;
     seen.add(key);
-    const alias = await db.getAliasByKey(key);
+    unique.push(key);
+  }
+  if (unique.length === 0) return null;
+
+  let aliasMap: Map<string, AliasRow> | null = null;
+  if (db.getAliasesByKeys) {
+    aliasMap = await db.getAliasesByKeys(unique);
+  }
+  for (const key of unique) {
+    let alias: AliasRow | null;
+    if (aliasMap) alias = aliasMap.get(key) ?? null;
+    else alias = await db.getAliasByKey(key);
     if (!alias) continue;
     const foods = await db.getFoodsByIds([alias.food_id]);
     const food = foods[0];
@@ -1063,6 +1203,20 @@ async function buildResolvedItem(
   );
   const stateMismatch = basisResult.conflict;
 
+  // Fix 5: auto piece-count assumption (only when unit=g and per-piece was
+  // not explicitly stated by the user).
+  let pieceAssumption: string | null = null;
+  if (
+    parsed.piece_count != null &&
+    parsed.piece_count > 1 &&
+    parsed.unit === 'g' &&
+    parsed.per_piece_grams == null
+  ) {
+    const impliedPerPiece = grams / parsed.piece_count;
+    const roundedPerPiece = Math.round(impliedPerPiece);
+    pieceAssumption = `Treated ${grams}g as the total weight for about ${parsed.piece_count} pieces (about ${roundedPerPiece}g each).`;
+  }
+
   const userStatedState: 'none' | 'raw' | 'cooked' =
     parsed.weight_basis_hint === 'raw'
       ? 'raw'
@@ -1155,6 +1309,9 @@ async function buildResolvedItem(
     variant_label: variantLabel,
     oil_grams: variantOilGrams,
     assumption_text: variantAssumption,
+    piece_count: parsed.piece_count,
+    per_piece_grams: parsed.per_piece_grams,
+    piece_weight_assumption: pieceAssumption,
   };
 }
 
@@ -1405,6 +1562,10 @@ async function applySelections(
       variant_label: item.variant_label,
       oil_grams: item.oil_grams,
       assumption_text: item.assumption_text,
+      // Fix 5 — piece count metadata
+      piece_count: item.piece_count,
+      per_piece_grams: item.per_piece_grams,
+      piece_weight_assumption: item.piece_weight_assumption,
     });
   }
   return out;
@@ -1800,6 +1961,7 @@ export async function resolve(
       userId: input.userId, normalizedText, fromMemory: false, ambiguousTerms,
       rawText: input.rawText,
       additionalAssumptions: oilAssumptions,
+      oilContext,
     });
   }
 
@@ -1817,6 +1979,7 @@ export async function resolve(
         userId: input.userId, normalizedText, fromMemory: true, ambiguousTerms,
         rawText: input.rawText,
         additionalAssumptions: oilAdjusted.assumptions,
+        oilContext,
       });
     }
   }
@@ -1834,6 +1997,7 @@ export async function resolve(
       userId: input.userId, normalizedText, fromMemory: false, ambiguousTerms,
       rawText: input.rawText,
       additionalAssumptions: oilAdjusted.assumptions,
+      oilContext,
     });
   }
 
@@ -1851,6 +2015,7 @@ export async function resolve(
     userId: input.userId, normalizedText, fromMemory: false, ambiguousTerms,
     rawText: input.rawText,
     additionalAssumptions: oilAssumptions,
+    oilContext,
   });
 }
 
@@ -1871,6 +2036,8 @@ interface FinalizeInput {
   fromMemory: boolean;
   ambiguousTerms: ReadonlySet<string>;
   additionalAssumptions?: string[];
+  /** Fix 6 — user oil statement context (drives oil default vs user statement). */
+  oilContext: OilContext;
 }
 
 async function finalize(input: FinalizeInput): Promise<ResolverResult> {
@@ -1922,9 +2089,44 @@ async function finalize(input: FinalizeInput): Promise<ResolverResult> {
         // Silent: piece-range check must not fail a resolve.
       }
     }
+
+    // Fix 5: grams-typed items with piece_count — plausibility check.
+    // Skipped when per_piece_grams was explicit (user gave exact per-piece weight).
+    const gramTypedWithPieces = items.filter(
+      (it) =>
+        it.unit === 'g' &&
+        it.piece_count != null &&
+        it.piece_count > 0 &&
+        it.per_piece_grams == null &&
+        it.food_id != null,
+    );
+    for (const item of gramTypedWithPieces) {
+      try {
+        const rows = await input.db.getFoodPortions(item.food_id as number);
+        const pieceRow = rows.find((r) => r.unit === 'piece');
+        if (
+          pieceRow?.piece_grams_min != null &&
+          pieceRow?.piece_grams_max != null
+        ) {
+          const impliedPerPiece = item.grams / (item.piece_count as number);
+          const minB = Number(pieceRow.piece_grams_min);
+          const maxB = Number(pieceRow.piece_grams_max);
+          if (impliedPerPiece < minB || impliedPerPiece > maxB) {
+            item.requires_confirmation = true;
+            item.was_ambiguous = true;
+            item.kb_confidence = Math.min(item.kb_confidence, 0.5);
+            pieceRangeAssumptions.push(
+              `${item.canonical_name}: per-piece weight of ${impliedPerPiece.toFixed(1)}g is outside the typical ${minB}–${maxB}g range — please confirm.`,
+            );
+          }
+        }
+      } catch {
+        // Silent: plausibility check must not fail a resolve.
+      }
+    }
   }
 
-  const totals = aggregate(items);
+
   // 2026-11-22 — basis_assumption is computed in buildResolvedItem (which
   // has the matched entity's preparation_state). Null = no message.
   const assumptions = items
@@ -1934,8 +2136,107 @@ async function finalize(input: FinalizeInput): Promise<ResolverResult> {
   // present. Null for legacy items, so existing strings stay unchanged.
   for (const item of items) {
     if (item.assumption_text) assumptions.push(item.assumption_text);
+    if (item.piece_weight_assumption) assumptions.push(item.piece_weight_assumption);
   }
-  assumptions.push(...(input.additionalAssumptions ?? []));
+
+
+
+  // Fix 6 — oil defaults: detect existing oil items / user oil statements.
+  const hasOilItemInMeal = items.some(
+    (i) => i.category === 'oil' || /\b(oil|ghee|butter)\b/i.test(i.canonical_name),
+  );
+  // Fix 6 — "user explicitly stated oil" must be based on the raw text,
+  // not on item oil_status. oil_status='included' fires for any KB dish
+  // with oil_included=true when the user said nothing, which used to block
+  // the Fix 6 branch. oilContext is derived from the raw input in resolve().
+  const userExplicitlySetOil = input.oilContext.userExcluded || input.oilContext.userIncluded;
+
+  const oilAdditions: Array<{
+    dishTypeName: string;
+    oilPerServing: number;
+    oilGrams: number;
+    oilKcal: number;
+    oilFat: number;
+    sourceItemCanonical: string;
+    sourceItemInputTerm: string;
+  }> = [];
+
+  if (!hasOilItemInMeal && !userExplicitlySetOil) {
+    for (const item of items) {
+      if (item.requires_confirmation) continue;
+      if (item.category === 'oil') continue;
+      if (item.oil_included) {
+        // KB dish already includes oil — state assumption, no add.
+        const dishType = inferDishType({ category: item.category, canonical_name: item.canonical_name });
+        if (dishType || isCookedIndianDishByName(item.canonical_name)) {
+          assumptions.push('Assumes oil included per standard recipe.');
+        }
+        continue;
+      }
+      const dishType = inferDishType({ category: item.category, canonical_name: item.canonical_name });
+      if (!dishType) continue;
+      const def = DISH_OIL_DEFAULTS[dishType];
+      const oilGrams = (def.oil_per_serving_g / def.serving_grams) * item.grams;
+      const roundedOilGrams = Math.round(oilGrams * 10) / 10;
+      if (roundedOilGrams <= 0) continue;
+      const oilKcal = Math.round(roundedOilGrams * 9);
+      oilAdditions.push({
+        dishTypeName: dishType,
+        oilPerServing: def.oil_per_serving_g,
+        oilGrams: roundedOilGrams,
+        oilKcal,
+        oilFat: roundedOilGrams,
+        sourceItemCanonical: item.canonical_name,
+        sourceItemInputTerm: item.input_term,
+      });
+    }
+  }
+
+  for (const add of oilAdditions) {
+    items.push({
+      raw_text: `(assumed oil for ${add.sourceItemCanonical})`,
+      input_term: 'cooking oil',
+      food_id: null,
+      canonical_name: 'cooking oil',
+      category: 'oil',
+      quantity: add.oilGrams,
+      unit: 'g',
+      grams: Math.round(add.oilGrams),
+      kcal: add.oilKcal,
+      protein: 0,
+      fat: add.oilFat,
+      carbs: 0,
+      fiber: 0,
+      weight_basis: 'cooked',
+      quantity_source: 'default_assumption',
+      confidence: 0.8,
+      layer: 'oil_default',
+      resolution_type: 'default_guess',
+      requires_confirmation: false,
+      oil_included: true,
+      oil_status: 'included',
+      oil_review_needed: false,
+      was_ambiguous: false,
+      kb_confidence: 0.8,
+    });
+    assumptions.push(`Assuming about ${add.oilPerServing}g oil per serving.`);
+  }
+
+  const totals = aggregate(items);
+  // Fix 6 follow-up — when Fix 6 added a default oil item for a food, the
+  // "Oil content not specified" message from computeOilStatus is superseded
+  // by the explicit "Assuming about Xg oil per serving." message. Suppress
+  // the redundant unspecified message for the same food.
+  const oilAddedInputTerms = new Set(
+    oilAdditions.map((add) => add.sourceItemInputTerm),
+  );
+  const additionalAssumptions = (input.additionalAssumptions ?? []).filter((msg) => {
+    if (!msg.startsWith('Oil content not specified for ')) return true;
+    const match = msg.match(/^Oil content not specified for (.+?);/);
+    if (!match) return true;
+    return !oilAddedInputTerms.has(match[1]);
+  });
+  assumptions.push(...additionalAssumptions);
   assumptions.push(...pieceRangeAssumptions);
   if (qualifierResult.assumption) assumptions.push(qualifierResult.assumption);
   for (const item of items) {
@@ -2041,6 +2342,12 @@ function applyTotalWeightQualifier(
 ): { items: ResolvedItem[]; assumption: string | null } {
   const qualifiers = detectQualifierClauses(rawText);
   if (qualifiers.has('each') || qualifiers.has('each one')) {
+    // Fix 5: if user gave an explicit per-piece weight ("40g each"), the
+    // conversion already used it; skip the misleading "default portions" note.
+    const hasExplicitPerPiece = items.some((i) => i.per_piece_grams != null);
+    if (hasExplicitPerPiece) {
+      return { items, assumption: null };
+    }
     return {
       items,
       assumption: 'Noted "each" instruction; used default portions for this meal.',
