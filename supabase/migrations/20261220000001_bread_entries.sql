@@ -96,7 +96,6 @@ FROM (VALUES
   ('white bread'),
   ('bread slice'),
   ('slice of bread'),
-  ('slices of bread'),
   ('toast')
 ) AS v(alias)
 CROSS JOIN public.foods f
