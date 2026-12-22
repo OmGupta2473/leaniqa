@@ -314,7 +314,10 @@ declare
   v_err text;
   i int;
 begin
-  for i in 1..4 loop
+  -- The grandfathered fixture and Test 3's free redemption already occupy
+  -- two slots. Test 6 expired the paid redemption, so add three fillers to
+  -- reach exactly five active members before testing the sixth.
+  for i in 1..3 loop
     v_uid := ('00000000-0000-0000-0000-00000000010' || i)::uuid;
     insert into auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at, aud, role)
       values (v_uid, 'fill' || i || '@test.local', '', now(), now(), now(), 'authenticated', 'authenticated');
@@ -764,8 +767,8 @@ declare
   v_until    timestamptz;
   v_diff     interval;
 begin
-  -- Gym A is at cap (5 active: free user from Test 3 + 4 fill users from
-  -- Test 7; paid user from Test 5 was expired in Test 6). Raise the cap
+  -- Gym A is at cap (5 active: grandfathered fixture + free user from Test 3
+  -- + 3 fill users from Test 7; paid user from Test 5 expired in Test 6). Raise the cap
   -- for this test so the interval is measurable. Rolled back with the
   -- transaction.
   update public.gyms
