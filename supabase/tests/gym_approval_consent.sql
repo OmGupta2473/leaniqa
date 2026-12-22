@@ -16,10 +16,14 @@ begin
  values(v_owner,v_owner||'@owner.test','Owner',30,'male',175,75,'moderate',2400,140),
        (v_member,v_member||'@member.test','Member',30,'male',175,75,'moderate',2400,140);
  perform public.provision_subscription(p_user_id:=v_member,p_source:='manual',p_plan:='discipline',p_status:='active',p_access_type:='subscription',p_current_period_end:=now()+interval '30 days');
+ perform public.provision_subscription(p_user_id:=v_owner,p_source:='manual',p_plan:='discipline',p_status:='active',p_access_type:='subscription',p_current_period_end:=now()+interval '30 days');
+ perform public.provision_subscription(p_user_id:=v_coowner,p_source:='manual',p_plan:='discipline',p_status:='active',p_access_type:='subscription',p_current_period_end:=now()+interval '30 days');
  perform public.provision_subscription(p_user_id:=v_free,p_source:='manual',p_plan:='free',p_status:='active',p_access_type:='subscription',p_current_period_end:=now()+interval '30 days');
  perform public.provision_subscription(p_user_id:=v_expired,p_source:='manual',p_plan:='discipline',p_status:='expired',p_access_type:='subscription',p_current_period_end:=now()-interval '1 day');
- perform public.provision_subscription(p_user_id:=v_beta,p_source:='beta',p_plan:='free',p_status:='active',p_access_type:='subscription',p_current_period_end:=null,p_beta_expires_at:=now()+interval '30 days');
+ perform public.provision_subscription(p_user_id:=v_beta,p_source:='beta',p_plan:='discipline',p_status:='active',p_access_type:='subscription',p_current_period_end:=now()+interval '30 days',p_beta_expires_at:=now()+interval '30 days');
  if not public.gym_user_has_paid_tier(v_member) then raise exception 'active Discipline subscription was not eligible'; end if;
+ if not public.gym_user_has_paid_tier(v_owner) then raise exception 'active owner Discipline subscription was not eligible'; end if;
+ if not public.gym_user_has_paid_tier(v_coowner) then raise exception 'active co-owner Discipline subscription was not eligible'; end if;
  if public.gym_user_has_paid_tier(v_free) then raise exception 'free subscription was eligible'; end if;
  if public.gym_user_has_paid_tier(v_expired) then raise exception 'expired Discipline subscription was eligible'; end if;
  if public.gym_user_has_paid_tier(v_beta) then raise exception 'beta subscription was eligible'; end if;
