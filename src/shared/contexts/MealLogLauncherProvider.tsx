@@ -19,6 +19,7 @@ import {
 
 import { MealLogActionSheet } from '@/features/nutrition/components/MealLogActionSheet';
 import { CustomMealModal } from '@/features/nutrition/components/CustomMealModal';
+import { AiLimitNudge } from '@/features/nutrition/components/AiLimitNudge';
 import { BarcodeScannerModal } from '@/features/nutrition/components/BarcodeScannerModal';
 import { PreCommitEditModal } from '@/features/nutrition/components/PreCommitEditModal';
 import { TypingPlaceholder } from '@/features/nutrition/components/TypingPlaceholder';
@@ -29,6 +30,7 @@ import { useChatStore } from '@/app/store';
 import { useNutritionStore } from '@/features/nutrition/store/nutritionStore';
 import { useDailyNutrition } from '@/features/nutrition/hooks/useDailyNutrition';
 import { useAiCredits } from '@/features/nutrition/hooks/useAiCredits';
+import { useEntitlements } from '@/features/pricing/hooks/useEntitlements';
 import { useToast } from '@/shared/components/Toast';
 import { useAuthSession } from '@/router/useAuthSession';
 import { useNetworkConnectivity } from '@/shared/hooks/useNetworkConnectivity';
@@ -247,6 +249,7 @@ export function MealLogLauncherProvider({ children }: { children: ReactNode }) {
   // Data
   const { data: profile } = useQuery({ queryKey: ['profile'], queryFn: () => profileService.getProfile() });
   const { credits, refetch: refetchCredits } = useAiCredits();
+  const { plan } = useEntitlements();
   const { profileData: onboardingData, remainingKcal: remainingCalories, remainingProtein } = useDailyNutrition(targetDateStr);
 
   useVisualViewport();
@@ -799,6 +802,21 @@ export function MealLogLauncherProvider({ children }: { children: ReactNode }) {
                     </div>
                   )}
                 </div>
+
+                {credits && (
+                  <div className="px-4 pt-2" style={{ flexShrink: 0 }}>
+                    <AiLimitNudge
+                      remaining={credits.remaining}
+                      plan={plan}
+                      onOpenCustomMeal={() => {
+                        setPendingCustomMealName(input.trim());
+                        setPendingCustomMealReason(null);
+                        setChatOpen(false);
+                        setTimeout(() => setCustomOpen(true), 300);
+                      }}
+                    />
+                  </div>
+                )}
 
                 {/* Chat list */}
                 <div ref={chatRef} style={{ flex: '1 1 0%', minHeight: 0, overflowY: 'auto', overscrollBehavior: 'contain', WebkitOverflowScrolling: 'touch', padding: '10px 16px', display: 'flex', flexDirection: 'column', gap: '8px' } as React.CSSProperties}>
