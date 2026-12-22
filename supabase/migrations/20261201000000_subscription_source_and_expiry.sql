@@ -1,3 +1,5 @@
+CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog;
+
 -- Fix "expired subscription blocks new Razorpay purchase" bug.
 --
 -- 1. Add subscriptions.source (razorpay | manual | beta) so comped grants are

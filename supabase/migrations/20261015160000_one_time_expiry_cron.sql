@@ -1,3 +1,5 @@
+create extension if not exists pg_cron with schema pg_catalog;
+
 -- Phase 4C: auto-downgrade expired one-time subscriptions.
 --
 -- A one_time row whose current_period_end has passed is stale. Client

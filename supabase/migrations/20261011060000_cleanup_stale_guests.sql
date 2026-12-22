@@ -1,3 +1,5 @@
+create extension if not exists pg_cron with schema pg_catalog;
+
 -- Delete anonymous users who have not been active in 30 days.
 -- "Active" = has a meal in public.meals in the last 30 days.
 -- Requires pg_cron (enabled by default on Supabase).

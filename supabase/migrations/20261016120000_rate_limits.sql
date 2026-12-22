@@ -1,3 +1,5 @@
+CREATE EXTENSION IF NOT EXISTS pg_cron WITH SCHEMA pg_catalog;
+
 -- Rate limit table. Service-role only — client never reads or writes.
 CREATE TABLE IF NOT EXISTS public.rate_limits (
   id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

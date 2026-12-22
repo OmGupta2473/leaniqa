@@ -50,6 +50,7 @@ begin
     insert into public.gym_join_attempts(user_id) values(v_uid);
     return null;
   end if;
+  if public.is_gym_admin(v_gym_id,v_uid) then raise exception 'cannot_join_own_gym'; end if;
   if exists(select 1 from public.gym_members gm where gm.user_id=v_uid and gm.status='active') then raise exception 'already_member'; end if;
   if exists(select 1 from public.gym_join_requests jr where jr.user_id=v_uid and jr.status='pending') then raise exception 'request_pending'; end if;
   perform 1 from public.gyms g where g.id=v_gym_id for update;

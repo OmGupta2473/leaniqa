@@ -136,6 +136,8 @@ begin
 end $$;
 
 -- ── redeem_promo_code: reject redemption into a paused gym ──────────────
+drop function if exists public.redeem_promo_code(text, boolean, boolean);
+
 create or replace function public.redeem_promo_code(
   p_code text,
   p_share_meal_data boolean,

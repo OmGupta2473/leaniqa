@@ -1,3 +1,5 @@
+create extension if not exists pg_cron with schema pg_catalog;
+
 -- Additive gym billing lifecycle functions. Existing gym RPCs and policies
 -- keep their current behavior until the approved transition migration.
 -- Rollback: unschedule gym-billing-sweep; drop the new RPCs, event table,
