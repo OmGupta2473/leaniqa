@@ -41,12 +41,21 @@ begin
   raise exception 'co-owner requested own gym';
  exception when others then if sqlerrm not like '%cannot_join_own_gym%' then raise; end if; end;
  perform set_config('request.jwt.claim.sub',v_member::text,true);
- v_req:=public.submit_join_request('G-APPROVE1',true,false,true,false);
+ v_req:=public.submit_join_request('  g-approve1  ',true,false,true,false);
  if not exists(select 1 from public.gym_join_requests jr where jr.id=v_req and jr.status='pending' and jr.share_reports and not jr.share_meals) then raise exception 'request consent snapshot incorrect'; end if;
  begin
   perform public.submit_join_request('G-APPROVE1',true,false,false,false);
   raise exception 'duplicate pending request accepted';
  exception when others then if sqlerrm not like '%request_pending%' then raise; end if; end;
+ perform set_config('request.jwt.claim.sub',v_free::text,true);
+ begin
+  perform public.decide_join_request(v_req,true);
+  raise exception 'non-owner decided a join request';
+ exception when others then if sqlerrm not like '%not_gym_owner%' then raise; end if; end;
+ begin
+  perform public.remove_member(v_gym,v_member);
+  raise exception 'non-owner removed a member';
+ exception when others then if sqlerrm not like '%not_gym_owner%' then raise; end if; end;
  perform set_config('request.jwt.claim.sub',v_owner::text,true);
  if not exists(select 1 from public.list_join_requests(v_gym) r where r.request_id=v_req and r.requester_name='Member') then raise exception 'owner request list missing requester'; end if;
  if public.decide_join_request(v_req,true)<>'approved' then raise exception 'approval failed'; end if;
@@ -58,6 +67,10 @@ begin
  perform set_config('request.jwt.claim.sub',v_member::text,true);
  perform public.update_my_sharing(false,false,false,true);
  if not exists(select 1 from public.gym_consent_events e where e.user_id=v_member and e.source='member_update' and e.share_body_stats and not e.share_name) then raise exception 'consent event not appended'; end if;
+ begin
+  update public.gym_consent_events e set share_name=true where e.user_id=v_member and e.source='member_update';
+  raise exception 'consent event update was allowed';
+ exception when others then if sqlerrm not like '%gym_consent_events_append_only%' then raise; end if; end;
  select * into v_state from public.get_my_approval_gym_state() limit 1;
  if v_state.gym_id<>v_gym or v_state.membership_status<>'active' then raise exception 'member self state missing'; end if;
  perform public.leave_gym();
