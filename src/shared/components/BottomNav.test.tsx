@@ -39,10 +39,11 @@ beforeEach(() => {
 afterEach(() => cleanup());
 
 describe('BottomNav', () => {
-  it('shows Dashboard, Meals, Reports tabs', () => {
+  it('shows Dashboard, Meals, Gym, Reports tabs', () => {
     renderAt('/dashboard');
     expect(screen.getByLabelText('Dashboard')).toBeInTheDocument();
     expect(screen.getByLabelText('Meals')).toBeInTheDocument();
+    expect(screen.getByLabelText('Gym')).toBeInTheDocument();
     expect(screen.getByLabelText('Reports')).toBeInTheDocument();
     expect(screen.queryByLabelText('Progress')).not.toBeInTheDocument();
   });

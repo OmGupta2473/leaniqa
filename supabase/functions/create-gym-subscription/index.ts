@@ -24,19 +24,28 @@ serve(async(req)=>{
   if(body.gym_id){
    const {data:g,error}=await admin.from("gyms").select("id,name,owner_id,status").eq("id",body.gym_id).maybeSingle();
    if(error)return json({error_code:"db_error"},500);
-   if(!g||g.owner_id!==user.id||g.status!=="paused")return json({error_code:"gym_not_resumable"},404);
+   if(!g||!(g.status==="paused"||g.status==="pending_payment"))return json({error_code:"gym_not_resumable"},404);
+   const {data:coowner}=await admin.from("gym_co_owners").select("user_id").eq("gym_id",g.id).eq("user_id",user.id).maybeSingle();
+   if(g.owner_id!==user.id&&!coowner)return json({error_code:"not_gym_owner"},403);
    gymId=g.id;
   } else {
    const {data,error}=await admin.rpc("create_gym_pending",{p_owner:user.id,p_name:body.name});
-   if(error)return json({error_code:error.message.includes("invalid_name")?"invalid_name":"gym_create_failed"},400);
+   if(error)return json({error_code:error.message.includes("invalid_name")?"invalid_name":error.code==="23505"?"name_taken":"gym_create_failed"},400);
    gymId=Array.isArray(data)?data[0]?.gym_id:data?.gym_id;
    if(!gymId)return json({error_code:"gym_create_failed"},500);
   }
   const {data:billing}=await admin.from("gym_billing").select("status,razorpay_subscription_id").eq("gym_id",gymId).maybeSingle();
-  if(billing?.status==="active"||billing?.status==="cancelled"||billing?.status==="created"||billing?.status==="authenticated"||billing?.status==="pending")return json({error_code:"subscription_exists"},409);
   const plan=Deno.env.get("RAZORPAY_GYM_PLAN_ID"), kid=Deno.env.get("RAZORPAY_KEY_ID"), secret=Deno.env.get("RAZORPAY_KEY_SECRET");
   if(!plan||!kid||!secret)return json({error_code:"razorpay_misconfiguration"},500);
-  const res=await fetch("https://api.razorpay.com/v1/subscriptions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Basic ${btoa(`${kid}:${secret}`)}`},body:JSON.stringify({plan_id:plan,total_count:120,quantity:1,customer_notify:1,notes:{kind:"gym",gym_id:gymId,owner_user_id:user.id}})});
+  const authorization=`Basic ${btoa(`${kid}:${secret}`)}`;
+  if(billing?.status==="created"&&billing.razorpay_subscription_id){
+   const existing=await fetch(`https://api.razorpay.com/v1/subscriptions/${billing.razorpay_subscription_id}`,{headers:{Authorization:authorization}});
+   if(!existing.ok)return json({error_code:"razorpay_create_failed"},502);
+   const current=await existing.json() as {id:string;short_url?:string};
+   return json({gym_id:gymId,subscription_id:current.id,short_url:current.short_url,razorpay_key_id:kid,amount:14900,currency:"INR"});
+  }
+  if(billing?.status==="active"||billing?.status==="cancelled"||billing?.status==="created"||billing?.status==="authenticated"||billing?.status==="pending")return json({error_code:"subscription_exists"},409);
+  const res=await fetch("https://api.razorpay.com/v1/subscriptions",{method:"POST",headers:{"Content-Type":"application/json",Authorization:authorization},body:JSON.stringify({plan_id:plan,total_count:120,quantity:1,customer_notify:1,notes:{kind:"gym",gym_id:gymId,owner_user_id:user.id}})});
   if(!res.ok){console.error("gym subscription create failed",res.status,(await res.text()).slice(0,300));return json({error_code:"razorpay_create_failed"},502);}
   const rz=await res.json() as {id:string;short_url?:string};
   const {error:attachErr}=await admin.rpc("attach_gym_subscription",{p_gym_id:gymId,p_subscription_id:rz.id,p_plan_id:plan});

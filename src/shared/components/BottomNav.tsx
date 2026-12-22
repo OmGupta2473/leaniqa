@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   MessageSquare,
   FileBarChart,
+  Dumbbell,
   Plus,
 } from 'lucide-react';
 import { NavLink } from 'react-router-dom';
@@ -16,6 +17,7 @@ import { useMealLogLauncher } from '@/shared/contexts/MealLogLauncherProvider';
 const navItems = [
   { id: '/dashboard', icon: LayoutDashboard, label: 'Dashboard' },
   { id: '/meals', icon: MessageSquare, label: 'Meals' },
+  { id: '/gym', icon: Dumbbell, label: 'Gym' },
   { id: '/reports', icon: FileBarChart, label: 'Reports' },
 ];
 

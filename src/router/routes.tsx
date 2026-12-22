@@ -35,16 +35,11 @@ const AwardsGallery = lazy(() => import('@/features/awards/dev/AwardsGallery').t
 
 import { GymOwnerRoute } from '@/features/gym/routes/GymOwnerRoute';
 
-const GymOwnerDashboardPage = lazy(() =>
-  import('@/features/gym/pages/GymOwnerDashboardPage').then((m) => ({
-    default: m.GymOwnerDashboardPage,
-  })),
-);
-const GymOwnerMemberDetailPage = lazy(() =>
-  import('@/features/gym/pages/GymOwnerMemberDetailPage').then((m) => ({
-    default: m.GymOwnerMemberDetailPage,
-  })),
-);
+const GymHubPage = lazy(() => import('@/features/gym/pages/GymHubPage').then((m) => ({ default: m.GymHubPage })));
+const GymCreatePage = lazy(() => import('@/features/gym/pages/GymCreatePage').then((m) => ({ default: m.GymCreatePage })));
+const GymJoinPage = lazy(() => import('@/features/gym/pages/GymJoinPage').then((m) => ({ default: m.GymJoinPage })));
+const GymConsolePage = lazy(() => import('@/features/gym/pages/GymConsolePage').then((m) => ({ default: m.GymConsolePage })));
+const GymPrivacyMemberPage = lazy(() => import('@/features/gym/pages/GymPrivacyMemberPage').then((m) => ({ default: m.GymPrivacyMemberPage })));
 
 
 const PrivacyPage = lazy(() => import('@/features/legal/pages/PrivacyPage').then(module => ({ default: module.PrivacyPage })));
@@ -132,6 +127,9 @@ export const routes: RouteObject[] = [
               { path: '/reports', element: <Suspense fallback={<PageSkeleton route="reports" />}><WeeklyReportPage /></Suspense>, handle: { title: 'Reports', description: 'Weekly compliance and activity report.' } },
               { path: '/profile', element: <Suspense fallback={<PageSkeleton route="profile" />}><ProfilePage /></Suspense>, handle: { title: 'Profile', description: 'Manage your LeanIQA profile.' } },
               { path: '/profile/gym-joined', element: <Suspense fallback={<PageSkeleton route="profile" />}><PromoJoinSuccessPage /></Suspense>, handle: { title: 'Welcome!', description: 'You joined a gym.' } },
+              { path: '/gym', element: <Suspense fallback={<PageSkeleton route="dashboard" />}><GymHubPage /></Suspense>, handle: { title: 'Gym', description: 'Manage gyms and membership.' } },
+              { path: '/gym/create', element: <Suspense fallback={<PageSkeleton route="dashboard" />}><GymCreatePage /></Suspense>, handle: { title: 'Start a gym' } },
+              { path: '/gym/join', element: <Suspense fallback={<PageSkeleton route="dashboard" />}><GymJoinPage /></Suspense>, handle: { title: 'Join a gym' } },
               { path: '/pricing', element: <Suspense fallback={<PageSkeleton route="pricing" />}><PricingPage /></Suspense>, handle: { title: 'Pricing', description: 'Choose a subscription plan.' } },
               { path: '/subscription/success', element: <Suspense fallback={<PageSkeleton route="pricing" />}><SubscriptionSuccessPage /></Suspense>, handle: { title: 'Subscription Confirmed', description: 'Confirming your plan.' } },
               { path: '/awards', element: <Suspense fallback={<PageSkeleton route="awards" />}><AwardsPage /></Suspense>, handle: { title: 'Awards', description: 'View your earned achievements.' } },
@@ -141,19 +139,19 @@ export const routes: RouteObject[] = [
                 element: <GymOwnerRoute />,
                 children: [
                   {
-                    path: '/gym',
+                    path: '/gym/:gymId',
                     element: (
                       <Suspense fallback={<PageSkeleton route="dashboard" />}>
-                        <GymOwnerDashboardPage />
+                        <GymConsolePage />
                       </Suspense>
                     ),
-                    handle: { title: 'Gym Dashboard', description: 'Manage promo codes and members.' },
+                    handle: { title: 'Gym Console', description: 'Manage memberships, consent and billing.' },
                   },
                   {
                     path: '/gym/:gymId/member/:memberId',
                     element: (
                       <Suspense fallback={<PageSkeleton route="reports" />}>
-                        <GymOwnerMemberDetailPage />
+                        <GymPrivacyMemberPage />
                       </Suspense>
                     ),
                     handle: { title: 'Member Activity' },

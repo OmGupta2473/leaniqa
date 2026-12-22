@@ -486,6 +486,14 @@ button.gym-row:disabled:hover {
   .gym-row, .gym-copy-btn, .gym-primary-btn, .gym-secondary-btn, .gym-field-input,
   .gym-switch-btn, .gym-segmented button { transition: none; }
 }
+
+.gym-grid-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.gym-console-tabs { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; }
+.gym-console-tabs button { min-height: 44px; flex: 0 0 auto; text-transform: capitalize; }
+.gym-console-tabs button[aria-pressed="true"] { color: #D4FF00; border-color: rgba(212,255,0,.35); }
+.gym-code { display: block; overflow-wrap: anywhere; font-size: clamp(1.25rem, 4vw, 2rem); letter-spacing: .12em; color: #D4FF00; }
+.gym-row input[type="checkbox"] { width: 22px; height: 22px; accent-color: #D4FF00; flex: 0 0 auto; }
+@media (max-width: 480px) { .gym-grid-two { grid-template-columns: 1fr; } }
 /* Gym switcher — 44×44 hit target (§7 a11y), icon 16px visually. Sits where
  * the header spacer sits on single-gym layouts, so the header row keeps the
  * same height and the centered "Gym owner" label stays centered. */

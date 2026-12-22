@@ -13,6 +13,8 @@ export type EventName =
   | 'Meal Logged'
   | 'AI Parse Success'
   | 'AI Parse Failure'
+  | 'Photo Meal Parsed'
+  | 'Photo Meal Parse Failure'
   | 'Meal Parse Analytics'
   | 'Custom Meal Logged'
   | 'Barcode Scan Attempted'

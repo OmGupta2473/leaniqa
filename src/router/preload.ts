@@ -5,6 +5,7 @@ export function preloadRoute(path: string): void {
     case '/meals/photo': void import('@/features/nutrition/pages/PhotoMealPage'); break;
     case '/progress':   void import('@/features/progress/pages/ProgressPage'); break;
     case '/reports':    void import('@/features/reports/pages/WeeklyReportPage'); break;
+    case '/gym':        void import('@/features/gym/pages/GymHubPage'); break;
     case '/profile':    void import('@/features/profile/pages/ProfilePage'); break;
     case '/awards':     void import('@/features/awards/pages/AwardsPage'); break;
     case '/pricing':    void import('@/features/pricing/pages/PricingPage'); break;

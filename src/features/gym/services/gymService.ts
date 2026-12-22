@@ -1,0 +1,80 @@
+import { supabase } from '@/shared/utils/supabase';
+
+export type GymErrorCode = 'not_authenticated' | 'not_gym_owner' | 'subscription_required' | 'gym_paused' | 'invalid_code' | 'code_rate_limited' | 'plan_required' | 'already_member' | 'request_pending' | 'request_not_found' | 'request_not_pending' | 'member_not_sharing' | 'member_not_found' | 'invalid_name' | 'name_taken' | 'name_consent_required' | 'gym_request_limit' | 'cannot_join_own_gym' | 'subscription_exists' | 'gym_not_resumable' | 'rate_limited' | 'gym_create_failed' | 'subscription_attach_failed' | 'razorpay_cancel_failed' | 'network' | 'unknown';
+export type GymResult<T> = { ok: true; data: T; code?: undefined; message?: undefined } | { ok: false; code: GymErrorCode; message: string; data?: undefined };
+export interface GymRow { gym_id: string; gym_name: string; gym_status: string; billing_status: string; current_period_end: string | null; cancel_at_cycle_end: boolean; last_payment_status: string | null; join_code: string | null; member_count: number | null; }
+export interface GymMemberRow { user_id: string; display_name: string; joined_at: string; share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean; plan_active: boolean; }
+export interface GymStateRow { gym_id: string; gym_name: string; membership_status: string | null; request_status: string | null; request_id: string | null; joined_at: string | null; share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean; gym_paused: boolean; requested_at: string | null; }
+export interface JoinRequestRow { request_id: string; user_id: string; requester_name: string; requested_at: string; share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean; }
+
+const messages: Record<GymErrorCode, string> = {
+  not_authenticated: 'Please sign in again.', not_gym_owner: 'You do not manage this gym.',
+  subscription_required: 'Gym subscription is required.', gym_paused: 'This gym is paused.',
+  invalid_code: 'That gym code is invalid or inactive.', code_rate_limited: 'Too many attempts. Try again later.',
+  plan_required: 'A paid Discipline or Premium plan is required to join.', already_member: 'You already belong to a gym.',
+  request_pending: 'You already have a request waiting for approval.', request_not_found: 'That request could not be found.',
+  request_not_pending: 'That request has already been decided.', member_not_sharing: 'This member has not enabled this sharing option.',
+  member_not_found: 'That active member could not be found.', invalid_name: 'Enter a gym name between 1 and 120 characters.',
+  name_taken: 'You already have an open gym with this name.',
+  name_consent_required: 'Name sharing is required to request approval.', gym_request_limit: 'This gym has reached its pending request limit.',
+  cannot_join_own_gym: 'You cannot join a gym you manage.', subscription_exists: 'This gym already has a subscription in progress.',
+  gym_not_resumable: 'This gym cannot be resumed right now.', rate_limited: 'Too many billing attempts. Try again shortly.',
+  gym_create_failed: 'Could not prepare your gym. Check the name and retry.',
+  subscription_attach_failed: 'Razorpay started, but the gym subscription could not be attached. Contact support before retrying.',
+  razorpay_cancel_failed: 'Razorpay could not cancel auto-renew. Try again shortly.',
+  network: 'Check your connection and try again.', unknown: 'Something went wrong. Please try again.',
+};
+
+export function gymErrorCode(message: string): GymErrorCode {
+  const normalized = message.toLowerCase();
+  const code = (Object.keys(messages) as GymErrorCode[]).find((value) => normalized.includes(value));
+  return code ?? (normalized.includes('fetch') || normalized.includes('network') ? 'network' : 'unknown');
+}
+
+async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<GymResult<T>> {
+  const { data, error } = await supabase.rpc(name as never, args as never);
+  if (error) { const code = gymErrorCode(error.message); return { ok: false, code, message: messages[code] }; }
+  return { ok: true, data: data as T };
+}
+
+async function edgeError(error: { message: string; context?: unknown }): Promise<GymResult<never>> {
+  let detail = error.message;
+  if (error.context instanceof Response) {
+    try { const body = await error.context.clone().json() as { error_code?: unknown }; if (typeof body.error_code === 'string') detail = body.error_code; } catch { /* retain SDK error */ }
+  }
+  const code = gymErrorCode(detail);
+  return { ok: false, code, message: messages[code] };
+}
+
+export const gymService = {
+  async owned(): Promise<GymResult<GymRow[]>> { return rpc('gym_privacy_list_owned'); },
+  async members(gymId: string): Promise<GymResult<GymMemberRow[]>> { return rpc('gym_privacy_list_members', { p_gym_id: gymId }); },
+  async state(): Promise<GymResult<GymStateRow[]>> { return rpc('gym_privacy_my_state'); },
+  async canJoin(): Promise<GymResult<boolean>> { return rpc('gym_current_user_can_join'); },
+  async requests(gymId: string): Promise<GymResult<JoinRequestRow[]>> { return rpc('list_join_requests', { p_gym_id: gymId }); },
+  async submit(code: string, consents: { share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean }): Promise<GymResult<string | null>> {
+    const result = await rpc<string | null>('submit_join_request', { p_code: code.trim().toUpperCase(), p_share_name: consents.share_name, p_share_meals: consents.share_meals, p_share_reports: consents.share_reports, p_share_body_stats: consents.share_body_stats });
+    if (result.ok && result.data == null) return { ok: false, code: 'invalid_code', message: messages.invalid_code };
+    return result;
+  },
+  async decide(requestId: string, approve: boolean) { return rpc<string>('decide_join_request', { p_request_id: requestId, p_approve: approve }); },
+  async cancelRequest(requestId: string) { return rpc<null>('cancel_join_request', { p_request_id: requestId }); },
+  async leave() { return rpc<null>('leave_gym'); },
+  async updateSharing(c: GymStateRow) { return rpc<null>('update_my_sharing', { p_share_name: c.share_name, p_share_meals: c.share_meals, p_share_reports: c.share_reports, p_share_body_stats: c.share_body_stats }); },
+  async remove(gymId: string, userId: string) { return rpc<null>('remove_member', { p_gym_id: gymId, p_member_user_id: userId }); },
+  async rotate(gymId: string) { return rpc<string>('rotate_join_code', { p_gym_id: gymId }); },
+  async createSubscription(name: string, gymId?: string): Promise<GymResult<{ gym_id: string; subscription_id: string; short_url: string | null; razorpay_key_id: string | null }>> {
+    const { data, error } = await supabase.functions.invoke('create-gym-subscription', { body: gymId ? { gym_id: gymId } : { name: name.trim() } });
+    if (error) return edgeError(error);
+    if (!data?.gym_id || !data?.subscription_id) return { ok: false, code: 'unknown', message: messages.unknown };
+    return { ok: true, data };
+  },
+  async cancelSubscription(gymId: string): Promise<GymResult<{ current_period_end: string | null }>> {
+    const { data, error } = await supabase.functions.invoke('cancel-gym-subscription', { body: { gym_id: gymId } });
+    if (error) return edgeError(error);
+    return { ok: true, data };
+  },
+  async memberDetail(gymId: string, memberId: string) { return rpc<Array<Record<string, unknown>>>('gym_privacy_member_detail', { p_gym_id: gymId, p_member_user_id: memberId }); },
+  async meals(gymId: string, memberId: string, since: string, until: string) { return rpc<Array<Record<string, unknown>>>('gym_privacy_member_meals', { p_gym_id: gymId, p_member_user_id: memberId, p_since: since, p_until: until }); },
+  async reports(gymId: string, memberId: string, since: string, until: string) { return rpc<Array<Record<string, unknown>>>('gym_privacy_member_reports', { p_gym_id: gymId, p_member_user_id: memberId, p_since_date: since, p_until_date: until }); },
+};

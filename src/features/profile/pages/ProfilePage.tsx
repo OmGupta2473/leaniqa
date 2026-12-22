@@ -9,7 +9,6 @@ import { useAuthSession } from '@/router/useAuthSession';
 import { useState, useMemo, useEffect } from 'react';
 import { ChevronLeft, LogOut, AlertTriangle, TrendingDown, TrendingUp, Target } from 'lucide-react';
 import '@/features/gym/styles/gymOwner.css';
-import { CreateGymCard } from '@/features/gym/components/CreateGymCard';
 import { useCalculatedProfile } from '@/shared/hooks/useCalculatedProfile';
 
 import { computeMaintenancePlan } from '@/shared/utils/paceEngine';
@@ -22,7 +21,6 @@ import { EditProfileModal } from '../components/EditProfileModal';
 import { EditNutritionModal } from '../components/EditNutritionModal';
 import { CancelRenewalSheet } from '@/features/pricing/components/CancelRenewalSheet';
 import { DeleteAccountSheet } from '../components/DeleteAccountSheet';
-import { PromoRedemptionSection } from '../components/PromoRedemptionSection';
 import { useNetworkConnectivity } from '@/shared/hooks/useNetworkConnectivity';
 import { ProfileSkeleton } from '@/shared/components/Skeletons';
 import { Logo } from '@/shared/components/Logo';
@@ -604,26 +602,11 @@ export function ProfilePage() {
                 </div>
               )}
             </section>
-            {/* Gym membership — redeem / active / expired states (Session 1d).
-            Hidden for gym owners: owners issue codes, they don't redeem them.
-            `isGymOwner === false` avoids a flash of member-only UI during the
-            ownership check (undefined) and at owners (true). */}
-            {/* Create / manage your own gym. Renders skeleton while loading,
-            error with retry on network failure, "Manage your gym" if you
-            already own one, "Create your gym" if you are eligible, or
-            "Upgrade to create a gym" otherwise. Never falls through to a
-            "free" prompt on transient failure. */}
-            <div className="md:col-span-2">
-              <CreateGymCard />
-            </div>
-
-            {/* Always rendered: a gym owner must be able to redeem another gym's
-            code (anti-self-dealing is enforced server-side). The card only
-            shows the member-facing state when the caller has an active promo
-            redemption row of their own. */}
-            <div className="md:col-span-2">
-              <PromoRedemptionSection />
-            </div>
+            <section className="md:col-span-2 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+              <div className="text-sm font-semibold text-white">Gym</div>
+              <p className="mt-1 text-sm text-zinc-400">Manage a gym or your membership and sharing choices.</p>
+              <button type="button" onClick={() => navigate('/gym')} className="mt-3 min-h-11 rounded-full bg-[#D4FF00] px-5 text-sm font-semibold text-black">Go to Gym</button>
+            </section>
 
             {/* Card 5 — Danger zone (Sign Out + dev crash preserved) */}
             <section className="flex flex-col gap-3 pt-[clamp(0.3rem,0.8dvh,0.5rem)] md:col-span-2"></section>
