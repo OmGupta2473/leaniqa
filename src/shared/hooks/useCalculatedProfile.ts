@@ -4,9 +4,9 @@ import { useUserStore } from '@/features/profile/store/userStore';
 import { calculateMacros, calculateGoalStats } from '../utils/profileCalculations';
 import { deriveCarbsFromKcal } from '../utils/macroReconciliation';
 
-export function useCalculatedProfile() {
+export function useCalculatedProfile(enabled = true) {
   if (import.meta.env.DEV) console.time('[PERF] useCalculatedProfile');
-  const { profile, goal, hasCompletedOnboarding, isLoading } = useHasCompletedOnboarding();
+  const { profile, goal, hasCompletedOnboarding, isLoading } = useHasCompletedOnboarding(enabled);
   const onboardingData = useUserStore(s => s.onboardingData);
   const macroOverrides = useUserStore(s => s.macroOverrides) || {};
   

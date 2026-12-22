@@ -1,4 +1,5 @@
 import { supabase } from '@/shared/utils/supabase';
+import type { DbMealLog, DbWeeklyReport } from '@/shared/types/supabase';
 
 export type GymErrorCode = 'not_authenticated' | 'not_gym_owner' | 'subscription_required' | 'gym_paused' | 'invalid_code' | 'code_rate_limited' | 'plan_required' | 'already_member' | 'request_pending' | 'request_not_found' | 'request_not_pending' | 'member_not_sharing' | 'member_not_found' | 'invalid_name' | 'name_taken' | 'name_consent_required' | 'gym_request_limit' | 'cannot_join_own_gym' | 'subscription_exists' | 'gym_not_resumable' | 'rate_limited' | 'gym_create_failed' | 'subscription_attach_failed' | 'razorpay_cancel_failed' | 'gym_setup_required' | 'network' | 'unknown';
 export type GymResult<T> = { ok: true; data: T; code?: undefined; message?: undefined } | { ok: false; code: GymErrorCode; message: string; data?: undefined };
@@ -6,6 +7,10 @@ export interface GymRow { gym_id: string; gym_name: string; gym_status: string; 
 export interface GymMemberRow { user_id: string; display_name: string; joined_at: string; share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean; plan_active: boolean; }
 export interface GymStateRow { gym_id: string; gym_name: string; membership_status: string | null; request_status: string | null; request_id: string | null; joined_at: string | null; share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean; gym_paused: boolean; requested_at: string | null; }
 export interface JoinRequestRow { request_id: string; user_id: string; requester_name: string; requested_at: string; share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean; }
+export interface GymMemberMealContext { joined_at: string; goal_type: 'cut' | 'recomp' | 'bulk' | null; target_kcal: number | null; protein_target: number | null; carbs_target: number | null; fat_target: number | null; first_meal_date: string | null; }
+export interface GymMemberDailyMetric { user_id: string; date: string; target_calories: number; actual_calories: number; target_protein: number; actual_protein: number; score: number; goal_type: 'cut' | 'recomp' | 'bulk' | null; }
+export interface GymMemberWeightLog { date: string; weight: number; body_fat: number | null; }
+export interface GymMemberReportDailyData { date: string; calories: number; protein_g: number; carbs_g: number; fat_g: number; weight: number | null; body_fat: number | null; }
 
 const messages: Record<GymErrorCode, string> = {
   not_authenticated: 'Please sign in again.', not_gym_owner: 'You do not manage this gym.',
@@ -80,4 +85,11 @@ export const gymService = {
   async memberDetail(gymId: string, memberId: string) { return rpc<Array<Record<string, unknown>>>('gym_privacy_member_detail', { p_gym_id: gymId, p_member_user_id: memberId }); },
   async meals(gymId: string, memberId: string, since: string, until: string) { return rpc<Array<Record<string, unknown>>>('gym_privacy_member_meals', { p_gym_id: gymId, p_member_user_id: memberId, p_since: since, p_until: until }); },
   async reports(gymId: string, memberId: string, since: string, until: string) { return rpc<Array<Record<string, unknown>>>('gym_privacy_member_reports', { p_gym_id: gymId, p_member_user_id: memberId, p_since_date: since, p_until_date: until }); },
+  async mealContext(gymId: string, memberId: string): Promise<GymResult<GymMemberMealContext[]>> { return rpc('gym_privacy_member_meal_context', { p_gym_id: gymId, p_member_user_id: memberId }); },
+  async mealPageItems(gymId: string, memberId: string, since: string, until: string): Promise<GymResult<DbMealLog[]>> { return rpc('gym_privacy_member_meal_page_items', { p_gym_id: gymId, p_member_user_id: memberId, p_since: since, p_until: until }); },
+  async dailyMetrics(gymId: string, memberId: string, since: string, until: string): Promise<GymResult<GymMemberDailyMetric[]>> { return rpc('gym_privacy_member_daily_metrics', { p_gym_id: gymId, p_member_user_id: memberId, p_since: since, p_until: until }); },
+  async weightLogs(gymId: string, memberId: string, since: string, until: string): Promise<GymResult<GymMemberWeightLog[]>> { return rpc('gym_privacy_member_weight_logs', { p_gym_id: gymId, p_member_user_id: memberId, p_since: since, p_until: until }); },
+  async reportContext(gymId: string, memberId: string) { return rpc<Array<{ joined_at: string; target_kcal: number | null; protein_target: number | null; carbs_target: number | null; fat_target: number | null }>>('gym_privacy_member_report_context', { p_gym_id: gymId, p_member_user_id: memberId }); },
+  async reportDailyData(gymId: string, memberId: string, since: string, until: string): Promise<GymResult<GymMemberReportDailyData[]>> { return rpc('gym_privacy_member_report_daily_data', { p_gym_id: gymId, p_member_user_id: memberId, p_since: since, p_until: until }); },
+  async reportRows(gymId: string, memberId: string, since: string, until: string): Promise<GymResult<DbWeeklyReport[]>> { return rpc('gym_privacy_member_report_rows', { p_gym_id: gymId, p_member_user_id: memberId, p_since: since, p_until: until }); },
 };

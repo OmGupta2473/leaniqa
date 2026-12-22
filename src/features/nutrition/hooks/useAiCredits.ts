@@ -13,13 +13,14 @@ export interface AiCredits {
   remaining: number;
 }
 
-export function useAiCredits() {
+export function useAiCredits(enabled = true) {
   const queryClient = useQueryClient();
   const query = useQuery<AiCredits>({
     queryKey: ['aiCredits'],
     staleTime: 10_000,
     refetchOnMount: 'always',
     refetchOnWindowFocus: true,
+    enabled,
     queryFn: async () => {
       const userId = await authService.getUserId();
       const today = getKolkataDateString();

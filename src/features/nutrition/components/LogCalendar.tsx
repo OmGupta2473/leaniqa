@@ -19,6 +19,8 @@ interface LogCalendarProps {
   todayStatus?: MetricStatus | null;
   /** Legacy prop passed by MealLoggerPage; unused internally. */
   floorDate?: string;
+  /** Hard lower bound used by privacy-scoped Gym views. */
+  minDate?: string;
   metrics: Array<{
     date: string;
     actual_calories: number;
@@ -109,6 +111,7 @@ export function LogCalendar({
   onSelectDate,
   goalType,
   todayStatus,
+  minDate,
   metrics,
 }: LogCalendarProps) {
   if (typeof document === 'undefined') return null;
@@ -137,11 +140,11 @@ export function LogCalendar({
   };
 
   // Users on ANY plan can navigate back through ALL past months freely.
-  const canGoPrev = true;
+  const canGoPrev = !minDate || startOfMonth(viewMonth) > startOfMonth(new Date(`${minDate}T00:00:00`));
   const canGoNext = !isSameMonth(viewMonth, startOfMonth(new Date()));
 
   const handleDayClick = (dateStr: string) => {
-    if (isAfter(dateStr, today)) return;
+    if (isAfter(dateStr, today) || (minDate && isBefore(dateStr, minDate))) return;
 
     if (lockThreshold && isBefore(dateStr, lockThreshold)) {
       setUpgradeTeaserDate(dateStr);
@@ -221,7 +224,8 @@ export function LogCalendar({
                   showRing = true;
                 }
 
-                const isDisabled = !isCurrentMonth || isFuture;
+                const isBeforeMinimum = !!minDate && isBefore(dateStr, minDate);
+                const isDisabled = !isCurrentMonth || isFuture || isBeforeMinimum;
                 const color = status ? colorForDayStatus(status) : 'rgba(255,255,255,0.15)';
 
                 return (

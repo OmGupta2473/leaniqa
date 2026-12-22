@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { motion, AnimatePresence } from 'motion/react';
@@ -24,12 +24,29 @@ import { InsightsSection } from '../components/InsightsSection';
 import { MacroBalance } from '../components/MacroBalance';
 import { getWeekSelectorState, shouldShowGraceHint } from '../utils/weekNavigation';
 import { getWeekStart, getWeekEnd, computeWeekStatus } from '@/shared/utils/weekKey';
-import { getKolkataDateString } from '@/shared/utils/timezone';
+import { getKolkataDateString, kolkataDateStringToUtcMidnight, shiftKolkataDateString } from '@/shared/utils/timezone';
 import { WeeklyReportSkeleton } from '@/shared/components/Skeletons';
 import { useNetworkConnectivity } from '@/shared/hooks/useNetworkConnectivity';
 import { analytics } from '@/shared/utils/analytics';
+import { gymService, type GymMemberReportDailyData } from '@/features/gym/services/gymService';
+import type { DbMealLog, DbWeeklyReport, DbWeightLog } from '@/shared/types/supabase';
+import { computeWeeklyReport, getTrendDataForToday } from '@/shared/utils/weeklyEngine';
 
-export function WeeklyReportPage() {
+export interface WeeklyGymViewer {
+  gymId: string;
+  memberId: string;
+  joinedAt: string;
+  shareMeals: boolean;
+  shareBodyStats: boolean;
+}
+
+interface WeeklyReportPageProps {
+  viewerMode?: 'member' | 'gym-owner';
+  gymViewer?: WeeklyGymViewer;
+}
+
+export function WeeklyReportPage({ viewerMode = 'member', gymViewer }: WeeklyReportPageProps) {
+  const readOnly = viewerMode === 'gym-owner' && !!gymViewer;
   const navigate = useNavigate();
   const todayIso = getKolkataDateString();
   const currentWeekStart = getWeekStart(todayIso);
@@ -39,21 +56,61 @@ export function WeeklyReportPage() {
   const [selectedDayDate, setSelectedDayDate] = useState<string | null>(null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
 
-  const { entitlements, plan } = useEntitlements();
+  const { entitlements, plan } = useEntitlements(!readOnly);
   
   // Calculate the earliest week allowed by the user's plan
   const entitlementWeeks = entitlements.historyDays === null ? null : Math.floor(entitlements.historyDays / 7);
   const earliestEntitledWeekStart = entitlementWeeks === null ? null : shiftWeek(currentWeekStart, -(entitlementWeeks - 1));
   
   // If the selected week is older than the plan allows, lock it
-  const isHistoryLocked = earliestEntitledWeekStart !== null && selectedWeekStart < earliestEntitledWeekStart;
+  const isHistoryLocked = !readOnly && earliestEntitledWeekStart !== null && selectedWeekStart < earliestEntitledWeekStart;
+
+  const viewerJoinDate = gymViewer ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(gymViewer.joinedAt)) : todayIso;
+  const viewerFirstWeek = getWeekStart(viewerJoinDate);
+  const viewerContextQuery = useQuery({
+    queryKey: ['gym', 'report-context', gymViewer?.gymId, gymViewer?.memberId],
+    queryFn: async () => {
+      const result = await gymService.reportContext(gymViewer!.gymId, gymViewer!.memberId);
+      if (!result.ok) throw new Error(result.message);
+      return result.data[0] ?? null;
+    },
+    enabled: readOnly,
+  });
+  const viewerRowsQuery = useQuery({
+    queryKey: ['gym', 'report-rows', gymViewer?.gymId, gymViewer?.memberId],
+    queryFn: async () => {
+      const result = await gymService.reportRows(gymViewer!.gymId, gymViewer!.memberId, viewerJoinDate, todayIso);
+      if (!result.ok) throw new Error(result.message);
+      return result.data;
+    },
+    enabled: readOnly,
+  });
+  const viewerDailyQuery = useQuery({
+    queryKey: ['gym', 'report-daily-data', gymViewer?.gymId, gymViewer?.memberId],
+    queryFn: async () => {
+      const result = await gymService.reportDailyData(gymViewer!.gymId, gymViewer!.memberId, viewerJoinDate, todayIso);
+      if (!result.ok) throw new Error(result.message);
+      return result.data;
+    },
+    enabled: readOnly,
+  });
+  const viewerWeightsQuery = useQuery({
+    queryKey: ['gym', 'report-weight-logs', gymViewer?.gymId, gymViewer?.memberId],
+    queryFn: async () => {
+      const result = await gymService.weightLogs(gymViewer!.gymId, gymViewer!.memberId, viewerJoinDate, todayIso);
+      if (!result.ok) throw new Error(result.message);
+      return result.data;
+    },
+    enabled: readOnly && gymViewer.shareBodyStats,
+  });
 
   const { data: reportsList = [] } = useQuery({
     queryKey: ['weeklyReports', 'list'],
     queryFn: () => weeklyReportService.listWeeksWithReports(),
+    enabled: !readOnly,
   });
 
-  const earliestWeekStart =
+  const earliestWeekStart = readOnly ? viewerFirstWeek :
     reportsList.length > 0
       ? reportsList[reportsList.length - 1].week_start
       : currentWeekStart;
@@ -74,16 +131,54 @@ export function WeeklyReportPage() {
 
   const { data: liveReport, isLoading: liveLoading } = useLiveWeekReport(
     selectedWeekStart,
-    isCurrentWeek,
+    isCurrentWeek && !readOnly,
   );
 
-  const report = isCurrentWeek ? liveReport ?? persistedReport ?? null : persistedReport ?? null;
-  const isLoading = isCurrentWeek ? liveLoading : persistedLoading;
+  const viewerProfile = viewerContextQuery.data;
+  const viewerDailyData = viewerDailyQuery.data ?? [];
+  const viewerSyntheticReport = useMemo<DbWeeklyReport | null>(() => {
+    if (!readOnly || !viewerProfile || viewerProfile.target_kcal == null || viewerProfile.protein_target == null || viewerProfile.carbs_target == null || viewerProfile.fat_target == null) return null;
+    const weekEndDate = getWeekEnd(selectedWeekStart);
+    const rows = viewerDailyData.filter((row) => row.date >= selectedWeekStart && row.date <= weekEndDate);
+    const meals: DbMealLog[] = rows.map((row) => ({
+      id: row.date, user_id: gymViewer!.memberId, meal_text: '',
+      calories: row.calories, protein: row.protein_g, carbs: row.carbs_g, fat: row.fat_g,
+      meal_time: kolkataDateStringToUtcMidnight(row.date).toISOString(),
+    }));
+    const weights: DbWeightLog[] = (viewerWeightsQuery.data ?? []).filter((row) => row.date >= selectedWeekStart && row.date <= weekEndDate).map((row) => ({
+      user_id: gymViewer!.memberId, date: row.date, weight: row.weight, body_fat: row.body_fat ?? undefined,
+    }));
+    const result = computeWeeklyReport({
+      weekStart: selectedWeekStart, weekEnd: weekEndDate, nowIsoDate: todayIso,
+      meals, weightLogs: weights,
+      targets: { calories: viewerProfile.target_kcal, protein: viewerProfile.protein_target, carbs: viewerProfile.carbs_target, fat: viewerProfile.fat_target },
+    });
+    const now = new Date().toISOString();
+    return {
+      user_id: gymViewer!.memberId, week_start: result.weekStartDate, week_end: result.weekEndDate,
+      status: result.status, days_with_meals: result.daysWithMeals, days_with_weight: result.daysWithWeight,
+      total_calories: result.totalCalories, avg_calories: result.avgCalories, target_calories: result.targetCalories,
+      total_protein_g: result.totalProteinG, avg_protein_g: result.avgProteinG, target_protein_g: result.targetProteinG,
+      total_carbs_g: result.totalCarbsG, avg_carbs_g: result.avgCarbsG, target_carbs_g: result.targetCarbsG,
+      total_fat_g: result.totalFatG, avg_fat_g: result.avgFatG, target_fat_g: result.targetFatG,
+      weekly_score: result.weeklyScore, confidence: result.confidence, day_summaries: result.daySummaries,
+      computed_at: now, finalized_at: null, created_at: now, updated_at: now,
+    };
+  }, [readOnly, viewerProfile, viewerDailyData, viewerWeightsQuery.data, selectedWeekStart, todayIso, gymViewer]);
+  const viewerSavedReport = viewerRowsQuery.data?.find((item) => item.week_start === selectedWeekStart) ?? null;
+  const report = readOnly
+    ? (isCurrentWeek || selectedWeekStart === viewerFirstWeek ? viewerSyntheticReport : viewerSavedReport ?? viewerSyntheticReport)
+    : isCurrentWeek ? liveReport ?? persistedReport ?? null : persistedReport ?? null;
+  const isLoading = readOnly
+    ? viewerContextQuery.isLoading || viewerRowsQuery.isLoading || viewerDailyQuery.isLoading || (gymViewer.shareBodyStats && viewerWeightsQuery.isLoading)
+    : isCurrentWeek ? liveLoading : persistedLoading;
 
   const { data: previousWeek = null } = useQuery({
     queryKey: ['weeklyReport', 'previous', selectedWeekStart],
     queryFn: () => weeklyReportService.getPreviousWeekWithMeals(selectedWeekStart),
+    enabled: !readOnly,
   });
+  const viewerPreviousReport = readOnly ? (viewerRowsQuery.data ?? []).filter((item) => item.week_start < selectedWeekStart && item.week_start >= shiftWeek(selectedWeekStart, -12) && item.days_with_meals > 0).sort((a,b) => b.week_start.localeCompare(a.week_start))[0] ?? null : null;
 
   const weekEnd = getWeekEnd(selectedWeekStart);
   const status = computeWeekStatus(weekEnd, todayIso);
@@ -91,17 +186,38 @@ export function WeeklyReportPage() {
 
   // Trend data for 7/30-day charts
   const isTrendEnabled = isCurrentWeek || report != null;
-  const trend7 = useTrendData({ days: 7, enabled: isTrendEnabled });
-  const trend30 = useTrendData({ days: 30, enabled: isTrendEnabled });
+  const trend7 = useTrendData({ days: 7, enabled: isTrendEnabled && !readOnly });
+  const trend30 = useTrendData({ days: 30, enabled: isTrendEnabled && !readOnly });
+  const viewerTrend7 = useMemo(() => viewerProfile?.target_kcal != null && viewerProfile.protein_target != null
+    ? getTrendDataForToday(viewerDailyData.map((row) => ({ id: row.date, user_id: gymViewer!.memberId, meal_text: '', meal_time: kolkataDateStringToUtcMidnight(row.date).toISOString(), calories: row.calories, protein: row.protein_g, carbs: row.carbs_g, fat: row.fat_g })), todayIso, 7, { calories: viewerProfile.target_kcal, protein: viewerProfile.protein_target })
+    : null, [viewerProfile, viewerDailyData, todayIso, gymViewer]);
+  const viewerTrend30 = useMemo(() => viewerProfile?.target_kcal != null && viewerProfile.protein_target != null
+    ? getTrendDataForToday(viewerDailyData.map((row) => ({ id: row.date, user_id: gymViewer!.memberId, meal_text: '', meal_time: kolkataDateStringToUtcMidnight(row.date).toISOString(), calories: row.calories, protein: row.protein_g, carbs: row.carbs_g, fat: row.fat_g })), todayIso, 30, { calories: viewerProfile.target_kcal, protein: viewerProfile.protein_target })
+    : null, [viewerProfile, viewerDailyData, todayIso, gymViewer]);
   const [trendView, setTrendView] = useState<'7d' | '30d'>('7d');
+  const viewerError = readOnly
+    ? [viewerContextQuery, viewerRowsQuery, viewerDailyQuery, ...(gymViewer.shareBodyStats ? [viewerWeightsQuery] : [])].find((query) => query.isError)
+    : undefined;
+
+  if (viewerError) {
+    const error = viewerError.error;
+    return <section className="mx-auto my-8 max-w-3xl rounded-[24px] border border-white/10 bg-white/[0.03] p-6 text-center text-white" role="alert">
+      <h2 className="text-lg font-semibold">Weekly report unavailable</h2>
+      <p className="mt-2 text-sm text-white/65">{error instanceof Error ? error.message : 'Could not load the member’s consented report data.'}</p>
+      <button type="button" className="mt-4 min-h-11 rounded-full border border-white/15 px-5" onClick={() => {
+        void viewerContextQuery.refetch(); void viewerRowsQuery.refetch(); void viewerDailyQuery.refetch();
+        if (gymViewer.shareBodyStats) void viewerWeightsQuery.refetch();
+      }}>Try again</button>
+    </section>;
+  }
 
   return (
     <div className="page-enter pt-[calc(env(safe-area-inset-top)+20px)] pb-[calc(100px+env(safe-area-inset-bottom))] min-h-[100dvh] bg-[#0A0A0A] px-5">
       <div className="flex items-center justify-between mb-6">
         <button
           type="button"
-          onClick={() => navigate('/dashboard')}
-          aria-label="Back to dashboard"
+          onClick={() => navigate(readOnly ? `/gym/${gymViewer!.gymId}/member/${gymViewer!.memberId}` : '/dashboard')}
+          aria-label={readOnly ? 'Back to member overview' : 'Back to dashboard'}
           className="w-11 h-11 rounded-full flex items-center justify-center bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.06)] text-white transition-colors hover:bg-[rgba(255,255,255,0.08)]"
         >
           <ChevronLeft size={20} />
@@ -203,9 +319,9 @@ export function WeeklyReportPage() {
               {/* Trend Chart - 7/30 day */}
               <div className="mb-6">
                 <TrendChart
-                  points={trendView === '7d' ? trend7.data?.points ?? [] : trend30.data?.points ?? []}
-                  targetCalories={trendView === '7d' ? trend7.data?.targetCalories ?? 2000 : trend30.data?.targetCalories ?? 2000}
-                  targetProteinG={trendView === '7d' ? trend7.data?.targetProteinG ?? 150 : trend30.data?.targetProteinG ?? 150}
+                  points={readOnly ? (trendView === '7d' ? viewerTrend7?.points ?? [] : viewerTrend30?.points ?? []) : trendView === '7d' ? trend7.data?.points ?? [] : trend30.data?.points ?? []}
+                  targetCalories={readOnly ? (trendView === '7d' ? viewerTrend7?.targetCalories ?? 2000 : viewerTrend30?.targetCalories ?? 2000) : trendView === '7d' ? trend7.data?.targetCalories ?? 2000 : trend30.data?.targetCalories ?? 2000}
+                  targetProteinG={readOnly ? (trendView === '7d' ? viewerTrend7?.targetProteinG ?? 150 : viewerTrend30?.targetProteinG ?? 150) : trendView === '7d' ? trend7.data?.targetProteinG ?? 150 : trend30.data?.targetProteinG ?? 150}
                 />
                 <div className="flex justify-center mt-3">
                   <div className="flex bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.06)] backdrop-blur-md p-1 rounded-full relative">
@@ -282,15 +398,16 @@ export function WeeklyReportPage() {
                     report={report}
                     selectedDate={selectedDayDate}
                     onClose={() => setSelectedDayDate(null)}
+                    gymViewer={readOnly ? { ...gymViewer!, joinedAt: viewerJoinDate } : undefined}
                   />
                 )}
               </AnimatePresence>
-              <ComparisonStrip current={report} previous={previousWeek} />
+              <ComparisonStrip current={report} previous={readOnly ? viewerPreviousReport : previousWeek} />
               <CoachSummaryCard report={report} />
               <BestDayCard report={report} />
               <InsightsSection report={report} />
               
-              {entitlements.macroBalance ? (
+              {readOnly || entitlements.macroBalance ? (
                 <MacroBalance report={report} />
               ) : (
                 <div className="mt-6 rounded-[20px] border border-[rgba(255,255,255,0.06)] bg-[rgba(255,255,255,0.02)] px-5 py-6 text-center">
@@ -306,7 +423,7 @@ export function WeeklyReportPage() {
                 </div>
               )}
 
-              <PlanValueFooter />
+              {!readOnly && <PlanValueFooter />}
             </motion.div>
           ) : (
             <motion.div

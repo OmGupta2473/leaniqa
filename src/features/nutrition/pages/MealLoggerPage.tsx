@@ -19,41 +19,99 @@ import { profileService } from '@/features/profile/services/profileService';
 import { reportService } from '@/features/reports/services/reportService';
 import { onMealSaved } from '@/features/nutrition/utils/mealSync';
 import { classifyDay, type GoalType, type MetricStatus } from '@/shared/utils/dayStatus';
-import { getKolkataDateString, shiftKolkataDateString } from '@/shared/utils/timezone';
+import { getKolkataDateString, shiftKolkataDateString, kolkataDateStringToUtcMidnight } from '@/shared/utils/timezone';
 import { haptics } from '@/shared/utils/haptics';
 import { cn } from '@/shared/utils/utils';
 import { DbMealLog } from '@/shared/types/supabase';
+import { gymService, type GymMemberMealContext } from '@/features/gym/services/gymService';
 
-export function MealLoggerPage() {
+export interface GymOwnerViewer {
+  gymId: string;
+  memberId: string;
+  joinedAt: string;
+}
+
+interface MealLoggerPageProps {
+  viewerMode?: 'member' | 'gym-owner';
+  gymViewer?: GymOwnerViewer;
+}
+
+export function MealLoggerPage({ viewerMode = 'member', gymViewer }: MealLoggerPageProps) {
+  const readOnly = viewerMode === 'gym-owner' && !!gymViewer;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const isOnline = useNetworkConnectivity();
   const { openForDate } = useMealLogLauncher();
-  const { credits } = useAiCredits();
-  const { entitlements, plan } = useEntitlements();
+  const { credits } = useAiCredits(!readOnly);
+  const { entitlements, plan } = useEntitlements(!readOnly);
   const [selectedDateStr, setSelectedDateStr] = useState<string>(() => getKolkataDateString());
   const [editingMeal, setEditingMeal] = useState<(DbMealLog & { id: string }) | null>(null);
   const [calendarOpen, setCalendarOpen] = useState(false);
 
-  const { data: profile } = useQuery({ queryKey: ['profile'], queryFn: () => profileService.getProfile() });
-  const { data: goal } = useQuery({ queryKey: ['goal'], queryFn: () => profileService.getGoal() });
-  const { data: firstMealDate } = useQuery({ queryKey: ['firstMealDate'], queryFn: () => mealService.getFirstMealDate() });
-  const { data: dailyMetrics = [] } = useQuery({ queryKey: ['dailyMetrics'], queryFn: () => reportService.getDailyMetrics() });
+  const memberContextQuery = useQuery({
+    queryKey: ['gym', 'meal-context', gymViewer?.gymId, gymViewer?.memberId],
+    queryFn: async () => {
+      const result = await gymService.mealContext(gymViewer!.gymId, gymViewer!.memberId);
+      if (!result.ok) throw new Error(result.message);
+      return result.data[0] ?? null;
+    },
+    enabled: readOnly,
+  });
+  const memberContext = memberContextQuery.data as GymMemberMealContext | null | undefined;
+  const profileQuery = useQuery({ queryKey: ['profile'], queryFn: () => profileService.getProfile(), enabled: !readOnly });
+  const goalQuery = useQuery({ queryKey: ['goal'], queryFn: () => profileService.getGoal(), enabled: !readOnly });
+  const firstMealDateQuery = useQuery({ queryKey: ['firstMealDate'], queryFn: () => mealService.getFirstMealDate(), enabled: !readOnly });
+  const dailyMetricsQuery = useQuery({ queryKey: ['dailyMetrics'], queryFn: () => reportService.getDailyMetrics(), enabled: !readOnly });
+  const profile = profileQuery.data;
+  const goal = goalQuery.data;
+  const viewerJoinDate = gymViewer ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(gymViewer.joinedAt)) : getKolkataDateString();
+  const firstMealDate = readOnly ? memberContext?.first_meal_date ?? viewerJoinDate : firstMealDateQuery.data;
+  const memberDailyMetrics = useQuery({
+    queryKey: ['gym', 'member-daily-metrics', gymViewer?.gymId, gymViewer?.memberId],
+    queryFn: async () => {
+      const result = await gymService.dailyMetrics(gymViewer!.gymId, gymViewer!.memberId, viewerJoinDate, getKolkataDateString());
+      if (!result.ok) throw new Error(result.message);
+      return result.data;
+    },
+    enabled: readOnly && !!memberContext,
+  });
+  const dailyMetrics = readOnly ? memberDailyMetrics.data ?? [] : dailyMetricsQuery.data ?? [];
 
   const todayStr = getKolkataDateString();
   const {
-    meals, isMealsLoading: isLoading, eatenKcal, eatenProtein, eatenFat, eatenCarbs,
+    meals, isMealsLoading: isLoading, isMealsError, refetchMeals, eatenKcal, eatenProtein, eatenFat, eatenCarbs,
     proteinTarget, dailyTargetKcal, fatTarget, carbsTarget, remaining, calPct, proPct,
-  } = useDailyNutrition(selectedDateStr);
+  } = useDailyNutrition(selectedDateStr, readOnly ? {
+    queryKey: ['gym', 'member-meal-page-items', gymViewer!.gymId, gymViewer!.memberId],
+    enabled: !!memberContext,
+    profileData: {
+      dailyCalorieGoal: memberContext?.target_kcal ?? 0,
+      targetMacros: {
+        protein: memberContext?.protein_target ?? 0,
+        carbs: memberContext?.carbs_target ?? 0,
+        fat: memberContext?.fat_target ?? 0,
+      },
+    },
+    getMeals: async (dateStr) => {
+      const result = await gymService.mealPageItems(
+        gymViewer!.gymId,
+        gymViewer!.memberId,
+        kolkataDateStringToUtcMidnight(dateStr).toISOString(),
+        kolkataDateStringToUtcMidnight(shiftKolkataDateString(dateStr, 1)).toISOString(),
+      );
+      if (!result.ok) throw new Error(result.message);
+      return result.data;
+    },
+  } : undefined);
 
-  const baseFloorDate = firstMealDate ?? (profile?.created_at ? getKolkataDateString(new Date(profile.created_at)) : todayStr);
-  const entitlementFloorDate = entitlements.historyDays == null ? null : shiftKolkataDateString(todayStr, -(entitlements.historyDays - 1));
+  const baseFloorDate = readOnly ? viewerJoinDate : firstMealDate ?? (profile?.created_at ? getKolkataDateString(new Date(profile.created_at)) : todayStr);
+  const entitlementFloorDate = readOnly || entitlements.historyDays == null ? null : shiftKolkataDateString(todayStr, -(entitlements.historyDays - 1));
   const lockFloorDate = entitlementFloorDate ? shiftKolkataDateString(entitlementFloorDate, -1) : null;
   const floorDate = entitlementFloorDate && entitlementFloorDate > baseFloorDate ? entitlementFloorDate : baseFloorDate;
-  const isLockedDay = entitlementFloorDate != null && selectedDateStr < entitlementFloorDate && selectedDateStr >= (lockFloorDate ?? entitlementFloorDate);
+  const isLockedDay = !readOnly && entitlementFloorDate != null && selectedDateStr < entitlementFloorDate && selectedDateStr >= (lockFloorDate ?? entitlementFloorDate);
 
-  const goalType: GoalType = (goal?.goal_type ?? 'cut') as GoalType;
+  const goalType: GoalType = (readOnly ? memberContext?.goal_type ?? 'cut' : goal?.goal_type ?? 'cut') as GoalType;
   const isViewingToday = selectedDateStr === todayStr;
   const todayStatus: MetricStatus | null = isViewingToday && dailyTargetKcal > 0
     ? classifyDay(goalType, { actual_calories: eatenKcal, target_calories: dailyTargetKcal, actual_protein: eatenProtein, target_protein: proteinTarget })
@@ -118,6 +176,7 @@ export function MealLoggerPage() {
 
   const handleDeleteMeal = (id: string) => deleteMealMutation.mutate(id);
   const handleDropMeal = (mealId: string, newSlot: string) => {
+    if (readOnly) return;
     const meal = meals.find((m: any) => m.id === mealId);
     if (!meal || meal.meal_slot === newSlot) return;
     updateMealMutation.mutate({ id: mealId, updates: { meal_slot: newSlot as any } });
@@ -125,7 +184,15 @@ export function MealLoggerPage() {
     toast({ type: 'success', message: `Moved meal to ${newSlot}`, duration: 2000 });
   };
 
-  if (isLoading) {
+  if (readOnly && (memberContextQuery.isError || memberDailyMetrics.isError || isMealsError)) {
+    return <div className="min-h-[50vh] rounded-[24px] border border-[rgba(255,255,255,0.08)] bg-[rgba(255,255,255,0.03)] p-6 text-center text-white" role="alert">
+      <h2 className="text-lg font-semibold">Shared meals unavailable</h2>
+      <p className="mt-2 text-sm text-white/60">{memberContextQuery.error instanceof Error ? memberContextQuery.error.message : memberDailyMetrics.error instanceof Error ? memberDailyMetrics.error.message : 'Could not load the member’s consented meal data.'}</p>
+      <button type="button" className="mt-4 min-h-11 rounded-full border border-white/10 px-5" onClick={() => { void memberContextQuery.refetch(); void memberDailyMetrics.refetch(); void refetchMeals(); }}>Try again</button>
+    </div>;
+  }
+
+  if (isLoading || (readOnly && memberContextQuery.isLoading)) {
     if (!isOnline) {
       return (
         <div className="min-h-screen bg-[#0A0A0A] pb-[100px] flex flex-col items-center justify-center px-6 text-center">
@@ -235,19 +302,19 @@ export function MealLoggerPage() {
             <div>
               <div className="flex items-center justify-between mb-3 px-1">
                 <div className="text-[12px] font-semibold uppercase tracking-widest text-[rgba(235,235,245,0.5)]">Meal Log</div>
-                {credits && (
+                {!readOnly && credits && (
                   <div className="flex items-center gap-1 rounded-full border border-[rgba(212,255,0,0.3)] bg-[rgba(212,255,0,0.08)] px-2.5 py-1">
                     <span className="text-[11px] font-semibold text-[#D4FF00]">AI Credits · {credits.remaining}/{credits.limit}</span>
                   </div>
                 )}
               </div>
               {meals.length === 0 && (
-                <EmptyState icon={Lightbulb} title="No meals logged yet" description="Your daily meal log is empty. Tap the '+' button below to add your first meal." className="my-8 py-10" />
+                <EmptyState icon={Lightbulb} title={readOnly ? 'No meals shared for this day' : 'No meals logged yet'} description={readOnly ? 'There are no consented meal entries for this date.' : "Your daily meal log is empty. Tap the '+' button below to add your first meal."} className="my-8 py-10" />
               )}
-              <MealSlotRow slot="breakfast" icon={<Sunrise size={20} />} label="Breakfast" timeRange="6 am – 12 pm" meals={breakfastMeals} onDelete={handleDeleteMeal} onEdit={(meal: any) => setEditingMeal(meal)} onDropMeal={handleDropMeal} />
-              <MealSlotRow slot="lunch" icon={<Sun size={20} />} label="Lunch" timeRange="12 pm – 6 pm" meals={lunchMeals} onDelete={handleDeleteMeal} onEdit={(meal: any) => setEditingMeal(meal)} onDropMeal={handleDropMeal} />
-              <MealSlotRow slot="dinner" icon={<Moon size={20} />} label="Dinner" timeRange="6 pm – 10 pm" meals={dinnerMeals} onDelete={handleDeleteMeal} onEdit={(meal: any) => setEditingMeal(meal)} onDropMeal={handleDropMeal} />
-              <MealSlotRow slot="snack" icon={<Coffee size={20} />} label="Snack" timeRange="Anytime" meals={snackMeals} onDelete={handleDeleteMeal} onEdit={(meal: any) => setEditingMeal(meal)} onDropMeal={handleDropMeal} />
+              <MealSlotRow readOnly={readOnly} slot="breakfast" icon={<Sunrise size={20} />} label="Breakfast" timeRange="6 am – 12 pm" meals={breakfastMeals} onDelete={handleDeleteMeal} onEdit={(meal: any) => setEditingMeal(meal)} onDropMeal={handleDropMeal} />
+              <MealSlotRow readOnly={readOnly} slot="lunch" icon={<Sun size={20} />} label="Lunch" timeRange="12 pm – 6 pm" meals={lunchMeals} onDelete={handleDeleteMeal} onEdit={(meal: any) => setEditingMeal(meal)} onDropMeal={handleDropMeal} />
+              <MealSlotRow readOnly={readOnly} slot="dinner" icon={<Moon size={20} />} label="Dinner" timeRange="6 pm – 10 pm" meals={dinnerMeals} onDelete={handleDeleteMeal} onEdit={(meal: any) => setEditingMeal(meal)} onDropMeal={handleDropMeal} />
+              <MealSlotRow readOnly={readOnly} slot="snack" icon={<Coffee size={20} />} label="Snack" timeRange="Anytime" meals={snackMeals} onDelete={handleDeleteMeal} onEdit={(meal: any) => setEditingMeal(meal)} onDropMeal={handleDropMeal} />
             </div>
           )}
 
@@ -255,7 +322,7 @@ export function MealLoggerPage() {
         </div>
 
         {/* FAB — opens the shared sheet with the currently selected date */}
-        {!isLockedDay && (
+        {!readOnly && !isLockedDay && (
           <div className="screen-enter" style={{ position: 'fixed', bottom: 'calc(env(safe-area-inset-bottom, 0px) + 96px)', right: '16px', zIndex: 49, pointerEvents: 'auto' }}>
             <button
               onClick={() => openForDate(selectedDateStr)}
@@ -277,19 +344,20 @@ export function MealLoggerPage() {
         )}
 
         {/* Edit meal modal (still page-level for the meals list) */}
-        <EditMealModal
+        {!readOnly && <EditMealModal
           isOpen={!!editingMeal}
           onClose={() => setEditingMeal(null)}
           meal={editingMeal}
           onSave={(updates) => { if (!editingMeal) return; updateMealMutation.mutate({ id: editingMeal.id, updates }); }}
-        />
+        />}
 
         {/* Calendar */}
         <LogCalendar
           isOpen={calendarOpen}
           onClose={() => setCalendarOpen(false)}
           floorDate={baseFloorDate}
-          historyDays={entitlements.historyDays}
+          minDate={readOnly ? baseFloorDate : undefined}
+          historyDays={readOnly ? null : entitlements.historyDays}
           selectedDate={selectedDateStr}
           onSelectDate={setSelectedDateStr}
           goalType={goalType}

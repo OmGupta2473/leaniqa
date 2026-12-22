@@ -4,6 +4,8 @@ import { motion } from 'motion/react';
 import { X, Sunrise, Sun, Moon, Coffee } from 'lucide-react';
 import type { DbWeeklyReport, DbMealLog } from '@/shared/types/supabase';
 import { mealService } from '@/features/nutrition/services/mealService';
+import { gymService } from '@/features/gym/services/gymService';
+import { kolkataDateStringToUtcMidnight, shiftKolkataDateString } from '@/shared/utils/timezone';
 import { formatMacro } from '@/features/nutrition/components/MealSlotRow';
 import {
   groupMealsBySlot,
@@ -16,6 +18,7 @@ interface DayDetailPanelProps {
   report: DbWeeklyReport;
   selectedDate: string;
   onClose: () => void;
+  gymViewer?: { gymId: string; memberId: string; joinedAt: string; shareMeals: boolean };
 }
 
 function formatDayHeading(dateStr: string): string {
@@ -90,14 +93,26 @@ function SlotSection({
   );
 }
 
-export function DayDetailPanel({ report, selectedDate, onClose }: DayDetailPanelProps) {
+export function DayDetailPanel({ report, selectedDate, onClose, gymViewer }: DayDetailPanelProps) {
   const day = report.day_summaries.find((d) => d.date === selectedDate);
 
-  const { data: meals = [], isLoading } = useQuery({
-    queryKey: ['meals', 'report', selectedDate],
-    queryFn: () => mealService.getMealsByDate(selectedDate),
-    enabled: !!day && day.logged,
+  const mealsQuery = useQuery({
+    queryKey: gymViewer ? ['gym', 'report-day-meals', gymViewer.gymId, gymViewer.memberId, selectedDate] : ['meals', 'report', selectedDate],
+    queryFn: async () => {
+      if (!gymViewer) return mealService.getMealsByDate(selectedDate);
+      const result = await gymService.mealPageItems(
+        gymViewer.gymId,
+        gymViewer.memberId,
+        kolkataDateStringToUtcMidnight(selectedDate).toISOString(),
+        kolkataDateStringToUtcMidnight(shiftKolkataDateString(selectedDate, 1)).toISOString(),
+      );
+      if (!result.ok) throw new Error(result.message);
+      return result.data;
+    },
+    enabled: !!day && day.logged && (!gymViewer || gymViewer.shareMeals),
   });
+  const meals = mealsQuery.data ?? [];
+  const isLoading = mealsQuery.isLoading;
 
   if (!day) return null;
 
@@ -163,7 +178,11 @@ export function DayDetailPanel({ report, selectedDate, onClose }: DayDetailPanel
         </span>
       </div>
 
-      {isLoading ? (
+      {gymViewer && !gymViewer.shareMeals ? (
+        <p className="text-[13px] text-zinc-500 text-center py-4">Member has not shared meals.</p>
+      ) : mealsQuery.isError ? (
+        <p className="text-[13px] text-rose-300 text-center py-4" role="alert">{mealsQuery.error instanceof Error ? mealsQuery.error.message : 'Could not load shared meals.'}</p>
+      ) : isLoading ? (
         <p className="text-[13px] text-zinc-500 text-center py-4">
           Loading meals…
         </p>

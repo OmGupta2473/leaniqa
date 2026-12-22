@@ -24,10 +24,11 @@ export interface UseEntitlementsResult {
  * signals. Uses the shared ['subscription'] query key so React Query dedupes
  * with ProfilePage, PricingPage, and any other consumer.
  */
-export function useEntitlements(): UseEntitlementsResult {
+export function useEntitlements(enabled = true): UseEntitlementsResult {
   const { data, isLoading, isError } = useQuery({
     queryKey: ['subscription'],
     queryFn: () => subscriptionService.getSubscriptionStatus(),
+    enabled,
   });
 
   const plan: PlanId = data?.plan ?? 'free';
