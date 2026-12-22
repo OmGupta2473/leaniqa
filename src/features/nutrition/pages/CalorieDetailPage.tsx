@@ -3,7 +3,7 @@ import React, { useMemo, useEffect, useState, useRef, memo } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { profileService } from "@/features/profile/services/profileService";
 import { getKolkataDateString, shiftKolkataDateString, kolkataDateStringToUtcMidnight } from "@/shared/utils/timezone";
-import { buildDetailChartData, computeFetchWindow } from "../utils/detailChartData";
+import { buildDetailChartData, computeFetchWindow, safeKolkataDateString } from "../utils/detailChartData";
 import { mealService } from "../services/mealService";
 import { useCalculatedProfile } from "@/shared/hooks/useCalculatedProfile";
 import { useUserStore } from "@/features/profile/store/userStore";
@@ -69,6 +69,10 @@ export function CalorieDetailPage() {
   const { data: metrics = [], isLoading: isMetricsLoading } = useQuery({ queryKey: ["dailyMetrics"], queryFn: () => reportService.getDailyMetrics() });
   const { data: profile } = useQuery({ queryKey: ["profile"], queryFn: () => profileService.getProfile() });
   const { data: goal } = useQuery({ queryKey: ["goal"], queryFn: () => profileService.getGoal() });
+  const todayStr = getKolkataDateString();
+  const chartStartDate = safeKolkataDateString(goal?.created_at);
+  const fetchWindow = computeFetchWindow(chartStartDate, todayStr);
+
   const { data: meals = [], isLoading: isMealsLoading } = useQuery({
     queryKey: ["meals", "detail", fetchWindow.fromDate, fetchWindow.toDate],
     queryFn: () => mealService.getMealsInRange(
@@ -84,10 +88,7 @@ export function CalorieDetailPage() {
 
   const dailyCalorieGoal = onboardingData?.dailyCalorieGoal ?? 2000;
 
-  const todayStr = getKolkataDateString();
-  const chartStartDate = goal?.created_at ? getKolkataDateString(new Date(goal.created_at)) : null;
-  const fetchWindow = computeFetchWindow(chartStartDate, todayStr);
-  const todayMeals = meals.filter(m => getKolkataDateString(new Date(m.meal_time)) === todayStr);
+  const todayMeals = meals.filter(m => safeKolkataDateString(m.meal_time) === todayStr);
   const caloriesConsumed = Math.round(todayMeals.reduce((acc, m) => acc + m.calories, 0) * 10) / 10;
   const isUnderTarget = caloriesConsumed <= dailyCalorieGoal;
   
@@ -173,7 +174,7 @@ export function CalorieDetailPage() {
         <DailyHistoryChart 
           logs={chartData} 
           todayStr={todayStr} 
-          startDateStr={goal?.created_at ? getKolkataDateString(new Date(goal.created_at)) : undefined}
+          startDateStr={safeKolkataDateString(goal?.created_at) ?? undefined}
           unit="kcal" 
           type="calorie" 
         />
