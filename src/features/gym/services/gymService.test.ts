@@ -13,4 +13,8 @@ describe('gym service error mapping', () => {
     expect(gymErrorCode('Failed to fetch')).toBe('network');
     expect(gymErrorCode('unrecognized backend failure')).toBe('unknown');
   });
+  it('shows a migration setup error when PostgREST cannot find a Gym RPC', () => {
+    expect(gymErrorCode('Could not find the function public.gym_privacy_list_owned', 'PGRST202')).toBe('gym_setup_required');
+    expect(gymErrorCode('function public.gym_privacy_list_owned does not exist', '42883')).toBe('gym_setup_required');
+  });
 });

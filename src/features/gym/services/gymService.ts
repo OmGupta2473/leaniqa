@@ -1,6 +1,6 @@
 import { supabase } from '@/shared/utils/supabase';
 
-export type GymErrorCode = 'not_authenticated' | 'not_gym_owner' | 'subscription_required' | 'gym_paused' | 'invalid_code' | 'code_rate_limited' | 'plan_required' | 'already_member' | 'request_pending' | 'request_not_found' | 'request_not_pending' | 'member_not_sharing' | 'member_not_found' | 'invalid_name' | 'name_taken' | 'name_consent_required' | 'gym_request_limit' | 'cannot_join_own_gym' | 'subscription_exists' | 'gym_not_resumable' | 'rate_limited' | 'gym_create_failed' | 'subscription_attach_failed' | 'razorpay_cancel_failed' | 'network' | 'unknown';
+export type GymErrorCode = 'not_authenticated' | 'not_gym_owner' | 'subscription_required' | 'gym_paused' | 'invalid_code' | 'code_rate_limited' | 'plan_required' | 'already_member' | 'request_pending' | 'request_not_found' | 'request_not_pending' | 'member_not_sharing' | 'member_not_found' | 'invalid_name' | 'name_taken' | 'name_consent_required' | 'gym_request_limit' | 'cannot_join_own_gym' | 'subscription_exists' | 'gym_not_resumable' | 'rate_limited' | 'gym_create_failed' | 'subscription_attach_failed' | 'razorpay_cancel_failed' | 'gym_setup_required' | 'network' | 'unknown';
 export type GymResult<T> = { ok: true; data: T; code?: undefined; message?: undefined } | { ok: false; code: GymErrorCode; message: string; data?: undefined };
 export interface GymRow { gym_id: string; gym_name: string; gym_status: string; billing_status: string; current_period_end: string | null; cancel_at_cycle_end: boolean; last_payment_status: string | null; join_code: string | null; member_count: number | null; }
 export interface GymMemberRow { user_id: string; display_name: string; joined_at: string; share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean; plan_active: boolean; }
@@ -22,18 +22,21 @@ const messages: Record<GymErrorCode, string> = {
   gym_create_failed: 'Could not prepare your gym. Check the name and retry.',
   subscription_attach_failed: 'Razorpay started, but the gym subscription could not be attached. Contact support before retrying.',
   razorpay_cancel_failed: 'Razorpay could not cancel auto-renew. Try again shortly.',
+  gym_setup_required: 'Gym services are not available in this Supabase project yet. Apply the latest Gym database migrations, then reload.',
   network: 'Check your connection and try again.', unknown: 'Something went wrong. Please try again.',
 };
 
-export function gymErrorCode(message: string): GymErrorCode {
+export function gymErrorCode(message: string, backendCode?: string): GymErrorCode {
+  if (backendCode === 'PGRST202' || backendCode === '42883') return 'gym_setup_required';
   const normalized = message.toLowerCase();
+  if (normalized.includes('could not find the function') || normalized.includes('function') && normalized.includes('not found')) return 'gym_setup_required';
   const code = (Object.keys(messages) as GymErrorCode[]).find((value) => normalized.includes(value));
   return code ?? (normalized.includes('fetch') || normalized.includes('network') ? 'network' : 'unknown');
 }
 
 async function rpc<T>(name: string, args?: Record<string, unknown>): Promise<GymResult<T>> {
   const { data, error } = await supabase.rpc(name as never, args as never);
-  if (error) { const code = gymErrorCode(error.message); return { ok: false, code, message: messages[code] }; }
+  if (error) { const code = gymErrorCode(error.message, error.code); return { ok: false, code, message: messages[code] }; }
   return { ok: true, data: data as T };
 }
 
