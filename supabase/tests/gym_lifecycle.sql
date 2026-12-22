@@ -9,8 +9,10 @@ do $$ declare v_owner uuid:=gen_random_uuid(); v_gym uuid; v_gym2 uuid; v_result
  update public.gym_billing set current_period_end=now()-interval '25 hours' where gym_id=v_gym;
  if public.gym_is_active(v_gym) then raise exception 'expired grace should block gym'; end if;
  update public.gym_billing set status='active',current_period_end=now()+interval '30 days' where gym_id=v_gym;
+ update public.gyms set status='active' where id=v_gym;
  v_result:=public.apply_gym_billing_event('evt_term','sub_lifecycle_test','subscription.halted',now()+interval '30 days',null,v_before+interval '2 minutes');
  if v_result<>'applied' then raise exception 'terminal event not applied: %',v_result; end if;
+ if not public.gym_is_active(v_gym) or (select g.status from public.gyms g where g.id=v_gym)<>'active' then raise exception 'terminal event paused before paid period ended'; end if;
  v_result:=public.apply_gym_billing_event('evt_old','sub_lifecycle_test','subscription.activated',now()+interval '30 days',null,v_before);
  if v_result<>'out_of_order' then raise exception 'older activation not ignored: %',v_result; end if;
  v_result:=public.apply_gym_billing_event('evt_equal','sub_lifecycle_test','subscription.activated',now()+interval '30 days',null,v_before+interval '2 minutes');
@@ -32,6 +34,8 @@ do $$ declare v_owner uuid:=gen_random_uuid(); v_gym uuid; v_gym2 uuid; v_result
  if v_result<>'applied' or not public.gym_is_active(v_gym) then raise exception 'paused gym did not resume'; end if;
  v_result:=public.apply_gym_billing_event('evt_superseded','sub_lifecycle_test','subscription.halted',null,null,now());
  if v_result<>'superseded' then raise exception 'superseded subscription accepted'; end if;
+ v_result:=public.apply_gym_billing_event('evt_payment_failed','sub_lifecycle_resume','payment.failed',null,null,now()+interval '30 seconds');
+ if v_result<>'ignored' then raise exception 'unmapped payment.failed event was handled: %',v_result; end if;
  v_result:=public.apply_gym_billing_event('evt_cancel','sub_lifecycle_resume','subscription.cancelled',now()+interval '20 days',null,now()+interval '1 minute');
  if v_result<>'applied' or not (select b.cancel_at_cycle_end from public.gym_billing b where b.gym_id=v_gym) then raise exception 'cancel at cycle end not recorded'; end if;
  update public.gyms set status='pending_payment',created_at=now()-interval '25 hours' where id=v_gym;

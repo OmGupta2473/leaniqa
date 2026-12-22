@@ -168,6 +168,31 @@ serve(async (req) => {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
+  const subscription = payload.payload?.subscription?.entity;
+  // Gym events use the transactionally deduplicated gym billing event table.
+  // Route them before the personal webhook log: if processing fails, no event
+  // ID is recorded and Razorpay can retry without being pre-empted by a 200.
+  const gymSubscription = await routeSubscriptionWebhook(
+    subscription?.notes,
+    async () => true,
+    async () => false,
+  );
+  if (gymSubscription) {
+    const { data, error } = await admin.rpc("apply_gym_billing_event", {
+      p_event_id: eventId,
+      p_subscription_id: subscription.id,
+      p_event_type: eventType,
+      p_period_end: unixToIso(subscription.current_end),
+      p_plan_id: subscription.plan_id,
+      p_event_at: unixToIso(payload.created_at) ?? new Date().toISOString(),
+    });
+    if (error) {
+      console.error("Gym billing webhook update failed", { eventId, code: error.code, message: error.message });
+      return json({ error: "db_update_failed" }, 500);
+    }
+    return json({ ok: true, gym_billing: data });
+  }
+
   // Idempotency: insert first. If the row already exists, we've seen this
   // event before — return 200 without reprocessing.
   const { error: insertError } = await admin
@@ -313,34 +338,6 @@ serve(async (req) => {
       periodEnd: periodEndIso,
     });
     return json({ ok: true });
-  }
-
-  const subscription = payload.payload?.subscription?.entity;
-
-  // Gym subscriptions are routed before personal-plan notes are inspected.
-  // This path only calls apply_gym_billing_event and can never provision a
-  // user's Leaniqa subscription.
-  const gymSubscription = await routeSubscriptionWebhook(
-    subscription?.notes,
-    async () => true,
-    async () => false,
-  );
-  if (gymSubscription) {
-    const periodEnd = unixToIso(subscription.current_end) ??
-      new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
-    const { data, error } = await admin.rpc("apply_gym_billing_event", {
-      p_event_id: eventId,
-      p_subscription_id: subscription.id,
-      p_event_type: eventType,
-      p_period_end: periodEnd,
-      p_plan_id: subscription.plan_id,
-      p_event_at: unixToIso(payload.created_at) ?? new Date().toISOString(),
-    });
-    if (error) {
-      console.error("Gym billing webhook update failed", { eventId, code: error.code, message: error.message });
-      return json({ error: "db_update_failed" }, 500);
-    }
-    return json({ ok: true, gym_billing: data });
   }
 
   // Nothing to reconcile — record and return.

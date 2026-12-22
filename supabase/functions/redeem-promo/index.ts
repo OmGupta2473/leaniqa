@@ -84,6 +84,7 @@ function mapRpcError(
 serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS_HEADERS });
   if (req.method !== "POST") return errJson("method_not_allowed", "Method not allowed", 405);
+  return errJson("promo_redemptions_retired", "Gym promo redemption has been retired. Join with your gym code in Gym.", 410);
 
   const requestId = crypto.randomUUID();
 
