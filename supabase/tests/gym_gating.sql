@@ -93,9 +93,9 @@ insert into public.promo_redemptions (
   now(),
   now() + interval '30 days',
   now() + interval '30 days',
-  now() + interval '30 days',
-  0,
-  null,
+  now(),
+  30,
+  'none',
   true,
   true, true, now(), null
 );
@@ -332,8 +332,8 @@ begin
       consent_granted_at, consent_revoked_at)
     values (gen_random_uuid(), v_uid, 'cccc0000-0000-0000-0000-000000000001',
       'aaaa0000-0000-0000-0000-000000000001', now(),
-      now() + interval '30 days', now() + interval '30 days', now() + interval '30 days',
-      0, null, false, false, false, null, now());
+      now() + interval '30 days', now() + interval '30 days', now(),
+      30, 'none', false, false, false, null, now());
   end loop;
 
   v_uid := '00000000-0000-0000-0000-000000000201';
