@@ -3,7 +3,6 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
 import { ArrowLeft, LoaderCircle } from 'lucide-react';
 import { gymService, type GymStateRow } from '../services/gymService';
-import { gymOwnerService } from '../services/gymOwnerService';
 import '../styles/gymOwner.css';
 
 const defaults = { share_name: true, share_meals: false, share_reports: false, share_body_stats: false };
@@ -28,8 +27,6 @@ export function GymJoinPage() {
   const save = useMutation({ mutationFn: (value: GymStateRow) => gymService.updateSharing(value), onSuccess: (r) => { setMessage(r.ok ? 'Sharing preferences updated.' : r.message); if (r.ok) refresh(); } });
   const cancel = useMutation({ mutationFn: (id: string) => gymService.cancelRequest(id), onSuccess: (r) => { setMessage(r.ok ? 'Request cancelled.' : r.message); refresh(); } });
   const leave = useMutation({ mutationFn: gymService.leave, onSuccess: (r) => { setMessage(r.ok ? 'You left the gym. Sharing has stopped.' : r.message); refresh(); } });
-  const [teamCode,setTeamCode]=useState('');
-  const redeemTeam = useMutation({ mutationFn: () => gymOwnerService.redeemCoOwnerInvite(teamCode.trim()), onSuccess: (r) => { setMessage(r.ok?'Co-owner invite accepted.':r.error??'Could not accept invite.'); if(r.ok)refresh(); } });
   return <main className="gym-page page-enter min-h-[100dvh] px-4 pb-28 pt-6"><div className="mx-auto w-full max-w-[720px] gym-stack">
     <Link to="/gym" className="gym-secondary-btn"><ArrowLeft size={18}/> Back to Gym</Link><header><div className="gym-label">MEMBERSHIP</div><h1 className="gym-title">Join a gym</h1></header>
     {state.isLoading || eligibility.isLoading ? <div className="gym-glass gym-skeleton" aria-label="Loading membership"/> : state.isError || eligibility.isError || (state.data && !state.data.ok) || (eligibility.data && !eligibility.data.ok) ? <section className="gym-glass gym-error" role="alert">{state.data && !state.data.ok ? state.data.message : eligibility.data && !eligibility.data.ok ? eligibility.data.message : 'Could not load membership.'}<button className="gym-secondary-btn" type="button" onClick={() => { void state.refetch(); void eligibility.refetch(); }}>Try again</button></section> : null}
@@ -48,6 +45,5 @@ export function GymJoinPage() {
       </form>}
     </section>}
     {message && (member || request) && <p className="gym-caption" role="status">{message}</p>}
-    {!member&&!request&&<form className="gym-glass gym-stack" onSubmit={(e)=>{e.preventDefault();redeemTeam.mutate();}}><h2 className="gym-card-title">Have a co-owner invite?</h2><label htmlFor="coowner-code" className="gym-label">Invite code</label><input id="coowner-code" className="gym-field-input" value={teamCode} onChange={(e)=>setTeamCode(e.target.value)} autoComplete="off"/><button className="gym-secondary-btn" type="submit" disabled={!teamCode.trim()||redeemTeam.isPending}>Accept co-owner invite</button></form>}
   </div></main>;
 }

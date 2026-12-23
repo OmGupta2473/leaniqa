@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from 'react-router-dom';
-import { ArrowRight, Dumbbell, Plus, Users } from 'lucide-react';
+import { ArrowRight, Dumbbell, Plus, Users, ShieldCheck } from 'lucide-react';
 import { gymService } from '../services/gymService';
 import { gymBillingPresentation } from '../utils/gymBillingPresentation';
 import '../styles/gymOwner.css';
@@ -27,6 +27,7 @@ export function GymHubPage() {
         );
       })}
       <Link className="gym-secondary-btn" to="/gym/create"><Plus size={18}/> Start another gym · ₹149/month</Link>
+      <Link className="gym-glass gym-row" to="/gym/co-owner" style={{ textDecoration: 'none' }}><ShieldCheck/><span className="gym-row-main"><strong className="gym-row-title">Join as co-owner</strong><small className="gym-caption">Use a separate co-owner code</small></span><ArrowRight size={18}/></Link>
     </section>}
     {owned.data?.ok && owned.data.data.length>0 && member.data?.ok && member.data.data.length===0 && <Link to={canJoin?'/gym/join':'/pricing'} className="gym-glass gym-row" style={{textDecoration:'none'}}><Users/><span className="gym-row-main"><strong className="gym-row-title">Join a gym</strong><small className="gym-caption">Free with Discipline or above · owner approval required</small></span><ArrowRight size={18}/></Link>}
     {member.data?.ok && member.data.data.map((state) => <section className="gym-glass gym-stack" key={state.gym_id}>
@@ -38,6 +39,8 @@ export function GymHubPage() {
     {!owned.isLoading && !member.isLoading && !error && (owned.data?.ok && owned.data.data.length === 0) && (member.data?.ok && member.data.data.length === 0) && <section className="gym-grid-two">
       <Link to="/gym/create" className="gym-glass gym-stack" style={{ textDecoration: 'none' }}><Dumbbell/><h2 className="gym-card-title">Start your gym</h2><p className="gym-caption">₹149/month, billed per gym.</p><span className="gym-primary-btn">Create a gym</span></Link>
       <Link to={canJoin ? '/gym/join' : '/pricing'} className="gym-glass gym-stack" style={{ textDecoration: 'none' }}><Users/><h2 className="gym-card-title">Join a gym</h2><p className="gym-caption">Free with Discipline or above. Owner approval required.</p><span className="gym-secondary-btn">{canJoin ? 'Enter gym code' : 'Upgrade to join'}</span></Link>
+      <Link to="/gym/co-owner" className="gym-glass gym-stack" style={{ textDecoration: 'none' }}><ShieldCheck/><h2 className="gym-card-title">Join as co-owner</h2><p className="gym-caption">Use a private code from a gym owner.</p><span className="gym-secondary-btn">Enter co-owner code</span></Link>
     </section>}
+    {!owned.isLoading && !member.isLoading && !error && owned.data?.ok && owned.data.data.length===0 && member.data?.ok && member.data.data.length>0 && <Link to="/gym/co-owner" className="gym-glass gym-row" style={{textDecoration:'none'}}><ShieldCheck/><span className="gym-row-main"><strong className="gym-row-title">Join as co-owner</strong><small className="gym-caption">Use a separate co-owner code</small></span><ArrowRight size={18}/></Link>}
   </div></main>;
 }

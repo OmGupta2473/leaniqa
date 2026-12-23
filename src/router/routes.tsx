@@ -38,6 +38,7 @@ import { GymOwnerRoute } from '@/features/gym/routes/GymOwnerRoute';
 const GymHubPage = lazy(() => import('@/features/gym/pages/GymHubPage').then((m) => ({ default: m.GymHubPage })));
 const GymCreatePage = lazy(() => import('@/features/gym/pages/GymCreatePage').then((m) => ({ default: m.GymCreatePage })));
 const GymJoinPage = lazy(() => import('@/features/gym/pages/GymJoinPage').then((m) => ({ default: m.GymJoinPage })));
+const GymCoownerJoinPage = lazy(() => import('@/features/gym/pages/GymCoownerJoinPage').then((m) => ({ default: m.GymCoownerJoinPage })));
 const GymConsolePage = lazy(() => import('@/features/gym/pages/GymConsolePage').then((m) => ({ default: m.GymConsolePage })));
 const GymPrivacyMemberPage = lazy(() => import('@/features/gym/pages/GymPrivacyMemberPage').then((m) => ({ default: m.GymPrivacyMemberPage })));
 
@@ -130,6 +131,7 @@ export const routes: RouteObject[] = [
               { path: '/gym', element: <Suspense fallback={<PageSkeleton route="dashboard" />}><GymHubPage /></Suspense>, handle: { title: 'Gym', description: 'Manage gyms and membership.' } },
               { path: '/gym/create', element: <Suspense fallback={<PageSkeleton route="dashboard" />}><GymCreatePage /></Suspense>, handle: { title: 'Start a gym' } },
               { path: '/gym/join', element: <Suspense fallback={<PageSkeleton route="dashboard" />}><GymJoinPage /></Suspense>, handle: { title: 'Join a gym' } },
+              { path: '/gym/co-owner', element: <Suspense fallback={<PageSkeleton route="dashboard" />}><GymCoownerJoinPage /></Suspense>, handle: { title: 'Join as co-owner' } },
               { path: '/pricing', element: <Suspense fallback={<PageSkeleton route="pricing" />}><PricingPage /></Suspense>, handle: { title: 'Pricing', description: 'Choose a subscription plan.' } },
               { path: '/subscription/success', element: <Suspense fallback={<PageSkeleton route="pricing" />}><SubscriptionSuccessPage /></Suspense>, handle: { title: 'Subscription Confirmed', description: 'Confirming your plan.' } },
               { path: '/awards', element: <Suspense fallback={<PageSkeleton route="awards" />}><AwardsPage /></Suspense>, handle: { title: 'Awards', description: 'View your earned achievements.' } },
