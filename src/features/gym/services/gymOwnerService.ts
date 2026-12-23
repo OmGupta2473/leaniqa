@@ -83,6 +83,7 @@ export interface GymTeamMember {
   name: string;
   role: 'owner' | 'coowner';
 }
+export interface CoOwnerCode { id: string; code: string | null; status: 'unused' | 'used' | 'revoked'; redeemedByName: string | null; redeemedByUserId: string | null; createdAt: string }
 
 export type GymOwnerErrorCode =
   | 'not_authenticated'
@@ -110,6 +111,11 @@ export type GymOwnerErrorCode =
   | 'capacity_below_current'
   | 'max_active_codes'
   | 'subscription_required'
+  | 'coowner_code_limit'
+  | 'coowner_code_not_found'
+  | 'code_rate_limited'
+  | 'invalid_code'
+  | 'gym_paused'
   | 'network'
   | 'unknown';
 
@@ -417,9 +423,27 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
   },
 
   async createCoOwnerInvite(gymId: string): Promise<GymOwnerResult<{ code: string }>> {
-    const { data, error } = await supabase.rpc('create_coowner_invite', { p_gym_id: gymId });
+    const { data, error } = await supabase.rpc('create_coowner_code', { p_gym_id: gymId });
     if (error) return mapRpcError(error);
     return { ok: true, data: { code: data as string } };
+  },
+
+  async listCoOwnerCodes(gymId: string): Promise<CoOwnerCode[]> {
+    const { data, error } = await supabase.rpc('list_coowner_codes', { p_gym_id: gymId });
+    if (error) { console.error('[gymOwnerService] listCoOwnerCodes', error); return []; }
+    return ((data ?? []) as Array<{code_id:string;code:string|null;status:string;redeemed_by_name:string|null;redeemed_by_user_id:string|null;created_at:string}>).map((row) => ({ id: row.code_id, code: row.code, status: row.status as CoOwnerCode['status'], redeemedByName: row.redeemed_by_name, redeemedByUserId: row.redeemed_by_user_id, createdAt: row.created_at }));
+  },
+
+  async revokeCoOwnerCode(codeId: string): Promise<GymOwnerResult<void>> {
+    const { error } = await supabase.rpc('revoke_coowner_code', { p_code_id: codeId });
+    if (error) return mapRpcError(error);
+    return { ok: true };
+  },
+
+  async removeCoOwnerMember(gymId: string, userId: string): Promise<GymOwnerResult<void>> {
+    const { error } = await supabase.rpc('remove_coowner', { p_gym_id: gymId, p_user_id: userId });
+    if (error) return mapRpcError(error);
+    return { ok: true };
   },
 
   async revokeCoOwnerInvite(gymId: string): Promise<GymOwnerResult<void>> {
@@ -441,8 +465,15 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
   },
 
   async redeemCoOwnerInvite(code: string): Promise<GymOwnerResult<void>> {
-    const { error } = await supabase.rpc('redeem_coowner_invite', { p_code: code });
+    const { data, error } = await supabase.rpc('redeem_coowner_code', { p_code: code.trim().toUpperCase() });
     if (error) return mapRpcError(error);
+    if (data === 'invalid_code') return { ok: false, errorCode: 'invalid_code', error: friendly('invalid_code') };
+    if (data === 'code_rate_limited') return { ok: false, errorCode: 'code_rate_limited', error: friendly('code_rate_limited') };
+    if (data === 'cannot_be_owner') return { ok: false, errorCode: 'cannot_be_owner', error: friendly('cannot_be_owner') };
+    if (data === 'already_member') return { ok: false, errorCode: 'already_member', error: friendly('already_member') };
+    if (data === 'already_coowner') return { ok: false, errorCode: 'already_coowner', error: friendly('already_coowner') };
+    if (data === 'gym_paused') return { ok: false, errorCode: 'gym_paused', error: friendly('gym_paused') };
+    if (data === 'not_authenticated') return { ok: false, errorCode: 'not_authenticated', error: friendly('not_authenticated') };
     return { ok: true };
   },
 
@@ -525,6 +556,7 @@ function mapRpcError(error: { message?: string; code?: string }): GymOwnerResult
     'capacity_below_current',
     'max_active_codes',
     'subscription_required',
+    'coowner_code_limit','coowner_code_not_found','code_rate_limited','invalid_code','gym_paused',
   ];
   for (const code of known) {
     if (msg.includes(code)) return { ok: false, errorCode: code, error: friendly(code) };
@@ -554,10 +586,15 @@ function friendly(code: GymOwnerErrorCode): string {
     case 'not_gym_admin': return 'You are not an admin of this gym.';
     case 'not_coowner': return 'You are not the co-owner of this gym.';
     case 'coowner_exists': return 'This gym already has a co-owner.';
+    case 'coowner_code_limit': return 'This gym already has five unused co-owner codes.';
+    case 'coowner_code_not_found': return 'That unused co-owner code is no longer available.';
+    case 'code_rate_limited': return 'Too many attempts. Wait before trying another code.';
+    case 'invalid_code': return 'That co-owner code is invalid or no longer available.';
+    case 'gym_paused': return 'This gym is paused. Ask the owner to restore it.';
     case 'invalid_or_expired': return 'This invite code is invalid or has expired.';
     case 'cannot_be_owner': return 'You cannot join your own gym as a co-owner.';
     case 'already_member': return 'You are already a member of this gym.';
-    case 'already_coowner': return 'You already co-own a gym.';
+    case 'already_coowner': return 'You are already a co-owner of this gym.';
     case 'network': return 'Check your connection and try again.';
         case 'member_not_shareable': return 'This member has not consented to share data, or their access has ended.';
     case 'member_not_found': return 'This member is not part of your gym.';

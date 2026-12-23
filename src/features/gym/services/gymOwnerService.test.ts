@@ -198,6 +198,7 @@ describe('gymOwnerService — subscription_required', () => {
 
 describe('gymOwnerService — co-owner invite errors', () => {
   it.each([
+    ['coowner_code_limit'],
     ['coowner_exists'],
     ['not_gym_owner'],
     ['subscription_required'],
@@ -207,9 +208,33 @@ describe('gymOwnerService — co-owner invite errors', () => {
       error: { message: code, code: 'P0001' },
     });
     const res = await gymOwnerService.createCoOwnerInvite('gym-1');
+    expect(m.rpc).toHaveBeenCalledWith('create_coowner_code', { p_gym_id: 'gym-1'});
     expect(m.rpc).toHaveBeenCalledTimes(1);
     expect(res.ok).toBe(false);
     expect(res.errorCode).toBe(code);
     expect(res.error).toBeTruthy();
+  });
+});
+
+describe('co-owner code flow', () => {
+  it('sends a normalized, trimmed code to the dedicated redemption RPC', async () => {
+    m.rpc.mockResolvedValue({ data: 'redeemed', error: null });
+    const result = await gymOwnerService.redeemCoOwnerInvite('  c-abcd  ');
+    expect(m.rpc).toHaveBeenCalledWith('redeem_coowner_code', { p_code: 'C-ABCD' });
+    expect(result.ok).toBe(true);
+  });
+
+  it.each([
+    ['invalid_code', 'That co-owner code is invalid or no longer available.'],
+    ['code_rate_limited', 'Too many attempts. Wait before trying another code.'],
+    ['cannot_be_owner', 'You cannot join your own gym as a co-owner.'],
+    ['already_member', 'You are already a member of this gym.'],
+    ['already_coowner', 'You are already a co-owner of this gym.'],
+    ['gym_paused', 'This gym is paused. Ask the owner to restore it.'],
+  ])('shows the safe %s response', async (code, message) => {
+    m.rpc.mockResolvedValue({ data: code, error: null });
+    const result = await gymOwnerService.redeemCoOwnerInvite('wrong');
+    expect(result.ok).toBe(false);
+    expect(result.error).toBe(message);
   });
 });
