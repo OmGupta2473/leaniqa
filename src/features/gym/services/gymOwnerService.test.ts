@@ -271,3 +271,31 @@ describe('gymOwnerService — co-owner management', () => {
     expect(left).toEqual({ ok: true });
   });
 });
+
+describe('gymOwnerService — renewal notifications', () => {
+  it('maps owner in-app renewal notifications', async () => {
+    m.rpc.mockResolvedValue({
+      data: [{
+        id: 'notification-1',
+        gym_id: 'gym-1',
+        title: 'Gym renewal in 7 days',
+        body: 'Renew soon.',
+        kind: '7_days',
+        read_at: null,
+        created_at: '2026-12-24T00:00:00Z',
+      }],
+      error: null,
+    });
+    const result = await gymOwnerService.listInAppNotifications();
+    expect(m.rpc).toHaveBeenCalledWith('list_gym_in_app_notifications');
+    expect(result).toEqual([{
+      id: 'notification-1',
+      gymId: 'gym-1',
+      title: 'Gym renewal in 7 days',
+      body: 'Renew soon.',
+      kind: '7_days',
+      readAt: null,
+      createdAt: '2026-12-24T00:00:00Z',
+    }]);
+  });
+});

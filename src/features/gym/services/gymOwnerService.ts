@@ -85,6 +85,16 @@ export interface GymTeamMember {
 }
 export interface CoOwnerCode { id: string; code: string | null; status: 'unused' | 'used' | 'revoked'; redeemedByName: string | null; redeemedByUserId: string | null; createdAt: string }
 
+export interface GymInAppNotification {
+  id: string;
+  gymId: string;
+  title: string;
+  body: string;
+  kind: '7_days' | '3_days' | '1_day' | 'expiry';
+  readAt: string | null;
+  createdAt: string;
+}
+
 export type GymOwnerErrorCode =
   | 'not_authenticated'
   | 'not_gym_owner'
@@ -129,6 +139,25 @@ export interface GymOwnerResult<T> {
 // ─── Implementation ────────────────────────────────────────────────────────
 
 export const gymOwnerService = {
+  async listInAppNotifications(): Promise<GymInAppNotification[]> {
+    const { data, error } = await supabase.rpc('list_gym_in_app_notifications');
+    if (error) {
+      console.error('[gymOwnerService] listInAppNotifications', error.code, error.message);
+      return [];
+    }
+    return ((data ?? []) as Array<{
+      id: string; gym_id: string; title: string; body: string; kind: GymInAppNotification['kind'];
+      read_at: string | null; created_at: string;
+    }>).map((row) => ({
+      id: row.id,
+      gymId: row.gym_id,
+      title: row.title,
+      body: row.body,
+      kind: row.kind,
+      readAt: row.read_at,
+      createdAt: row.created_at,
+    }));
+  },
   /** Gym list for the current owner. RPC-enforced (list_my_gyms). */
 async listOwnedGyms(): Promise<OwnedGym[]> {
   const { data, error } = await supabase.rpc('list_my_gyms');
