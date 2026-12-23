@@ -1,7 +1,7 @@
 import { supabase } from '@/shared/utils/supabase';
 import type { DbMealLog, DbWeeklyReport } from '@/shared/types/supabase';
 
-export type GymErrorCode = 'not_authenticated' | 'not_gym_owner' | 'subscription_required' | 'gym_paused' | 'invalid_code' | 'code_rate_limited' | 'plan_required' | 'already_member' | 'request_pending' | 'request_not_found' | 'request_not_pending' | 'member_not_sharing' | 'member_not_found' | 'invalid_name' | 'name_taken' | 'name_consent_required' | 'gym_request_limit' | 'cannot_join_own_gym' | 'subscription_exists' | 'gym_not_resumable' | 'rate_limited' | 'gym_create_failed' | 'subscription_attach_failed' | 'razorpay_cancel_failed' | 'gym_setup_required' | 'network' | 'unknown';
+export type GymErrorCode = 'not_authenticated' | 'not_gym_owner' | 'subscription_required' | 'gym_paused' | 'invalid_code' | 'code_rate_limited' | 'plan_required' | 'already_member' | 'request_pending' | 'request_not_found' | 'request_not_pending' | 'member_not_sharing' | 'member_not_found' | 'invalid_name' | 'name_taken' | 'name_consent_required' | 'gym_request_limit' | 'cannot_join_own_gym' | 'subscription_exists' | 'gym_not_resumable' | 'rate_limited' | 'gym_create_failed' | 'subscription_attach_failed' | 'razorpay_cancel_failed' | 'gym_setup_required' | 'active_subscription_exists' | 'one_time_period_active' | 'one_time_order_pending' | 'payment_misconfiguration' | 'razorpay_create_failed' | 'order_not_found' | 'invalid_signature' | 'payment_not_captured' | 'payment_verification_failed' | 'payment_apply_failed' | 'network' | 'unknown';
 export type GymResult<T> = { ok: true; data: T; code?: undefined; message?: undefined } | { ok: false; code: GymErrorCode; message: string; data?: undefined };
 export interface GymRow { gym_id: string; gym_name: string; gym_status: string; billing_status: string; current_period_end: string | null; cancel_at_cycle_end: boolean; last_payment_status: string | null; join_code: string | null; member_count: number | null; }
 export interface GymMemberRow { user_id: string; display_name: string; joined_at: string; share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean; plan_active: boolean; }
@@ -11,6 +11,8 @@ export interface GymMemberMealContext { joined_at: string; goal_type: 'cut' | 'r
 export interface GymMemberDailyMetric { user_id: string; date: string; target_calories: number; actual_calories: number; target_protein: number; actual_protein: number; score: number; goal_type: 'cut' | 'recomp' | 'bulk' | null; }
 export interface GymMemberWeightLog { date: string; weight: number; body_fat: number | null; }
 export interface GymMemberReportDailyData { date: string; calories: number; protein_g: number; carbs_g: number; fat_g: number; weight: number | null; body_fat: number | null; }
+export interface GymOneTimeOrder { gym_id: string; order_id: string; amount: number; currency: 'INR'; duration_days: 30; razorpay_key_id: string; }
+export interface GymBillingHistoryRow { payment_type: 'subscription' | 'one_time'; amount_paise: number; currency: 'INR'; razorpay_subscription_id: string | null; razorpay_order_id: string | null; razorpay_payment_id: string; period_start: string; period_end: string; created_at: string; }
 
 const messages: Record<GymErrorCode, string> = {
   not_authenticated: 'Please sign in again.', not_gym_owner: 'You do not manage this gym.',
@@ -28,6 +30,16 @@ const messages: Record<GymErrorCode, string> = {
   subscription_attach_failed: 'Razorpay started, but the gym subscription could not be attached. Contact support before retrying.',
   razorpay_cancel_failed: 'Razorpay could not cancel auto-renew. Try again shortly.',
   gym_setup_required: 'Gym services are not available in this Supabase project yet. Apply the latest Gym database migrations, then reload.',
+  active_subscription_exists: 'An active gym subscription is already attached. One-month payments are unavailable until it ends.',
+  one_time_period_active: 'A one-month payment is already active. Subscription checkout is available after that period ends.',
+  one_time_order_pending: 'Finish or retry the pending one-month payment before starting a subscription.',
+  payment_misconfiguration: 'Gym payments are temporarily unavailable. Contact support if this continues.',
+  razorpay_create_failed: 'Razorpay could not create the payment. Try again shortly.',
+  order_not_found: 'This payment order is unavailable for your account.',
+  invalid_signature: 'Payment verification failed. Please contact support before retrying.',
+  payment_not_captured: 'Payment is not confirmed yet. Refresh Gym in a moment.',
+  payment_verification_failed: 'Razorpay could not confirm this payment yet. Try again shortly.',
+  payment_apply_failed: 'Payment was received but Gym could not be updated. Contact support before paying again.',
   network: 'Check your connection and try again.', unknown: 'Something went wrong. Please try again.',
 };
 
@@ -35,7 +47,7 @@ export function gymErrorCode(message: string, backendCode?: string): GymErrorCod
   if (backendCode === 'PGRST202' || backendCode === '42883') return 'gym_setup_required';
   const normalized = message.toLowerCase();
   if (normalized.includes('could not find the function') || normalized.includes('function') && normalized.includes('not found')) return 'gym_setup_required';
-  const code = (Object.keys(messages) as GymErrorCode[]).find((value) => normalized.includes(value));
+  const code = (Object.keys(messages) as GymErrorCode[]).sort((a, b) => b.length - a.length).find((value) => normalized.includes(value));
   return code ?? (normalized.includes('fetch') || normalized.includes('network') ? 'network' : 'unknown');
 }
 
@@ -82,6 +94,20 @@ export const gymService = {
     if (error) return edgeError(error);
     return { ok: true, data };
   },
+  async createOneTimeOrder(name?: string, gymId?: string): Promise<GymResult<GymOneTimeOrder>> {
+    const body = gymId ? { gym_id: gymId } : { name: (name ?? '').trim() };
+    const { data, error } = await supabase.functions.invoke('create-gym-onetime-order', { body });
+    if (error) return edgeError(error);
+    if (!data?.gym_id || !data?.order_id || data.amount !== 14900 || data.duration_days !== 30 || !data.razorpay_key_id) return { ok: false, code: 'unknown', message: messages.unknown };
+    return { ok: true, data: data as GymOneTimeOrder };
+  },
+  async verifyOneTimePayment(input: { razorpay_order_id: string; razorpay_payment_id: string; razorpay_signature: string }): Promise<GymResult<{ result: string }>> {
+    const { data, error } = await supabase.functions.invoke('verify-gym-onetime-payment', { body: input });
+    if (error) return edgeError(error);
+    return { ok: true, data: data as { result: string } };
+  },
+  async billingHistory(gymId: string): Promise<GymResult<GymBillingHistoryRow[]>> { return rpc('gym_owner_billing_history', { p_gym_id: gymId }); },
+  async isCreator(gymId: string): Promise<GymResult<boolean>> { return rpc('gym_is_creator', { p_gym_id: gymId }); },
   async memberDetail(gymId: string, memberId: string) { return rpc<Array<Record<string, unknown>>>('gym_privacy_member_detail', { p_gym_id: gymId, p_member_user_id: memberId }); },
   async meals(gymId: string, memberId: string, since: string, until: string) { return rpc<Array<Record<string, unknown>>>('gym_privacy_member_meals', { p_gym_id: gymId, p_member_user_id: memberId, p_since: since, p_until: until }); },
   async reports(gymId: string, memberId: string, since: string, until: string) { return rpc<Array<Record<string, unknown>>>('gym_privacy_member_reports', { p_gym_id: gymId, p_member_user_id: memberId, p_since_date: since, p_until_date: until }); },

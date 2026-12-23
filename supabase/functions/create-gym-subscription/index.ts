@@ -34,6 +34,12 @@ serve(async(req)=>{
    gymId=Array.isArray(data)?data[0]?.gym_id:data?.gym_id;
    if(!gymId)return json({error_code:"gym_create_failed"},500);
   }
+  const {data:pendingOrder,error:pendingError}=await admin.from("gym_one_time_orders").select("order_id").eq("gym_id",gymId).eq("status","created").maybeSingle();
+  if(pendingError)return json({error_code:"db_error"},500);
+  if(pendingOrder)return json({error_code:"one_time_order_pending"},409);
+  const {data:oneTimePeriod, error:periodError}=await admin.from("gym_billing_history").select("period_end").eq("gym_id",gymId).eq("payment_type","one_time").gt("period_end",new Date().toISOString()).order("period_end",{ascending:false}).limit(1).maybeSingle();
+  if(periodError)return json({error_code:"db_error"},500);
+  if(oneTimePeriod)return json({error_code:"one_time_period_active"},409);
   const {data:billing}=await admin.from("gym_billing").select("status,razorpay_subscription_id").eq("gym_id",gymId).maybeSingle();
   const plan=Deno.env.get("RAZORPAY_GYM_PLAN_ID"), kid=Deno.env.get("RAZORPAY_KEY_ID"), secret=Deno.env.get("RAZORPAY_KEY_SECRET");
   if(!plan||!kid||!secret)return json({error_code:"razorpay_misconfiguration"},500);

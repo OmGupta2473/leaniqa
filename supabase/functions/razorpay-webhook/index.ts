@@ -1,6 +1,7 @@
 import { serve } from "https://deno.land/std@0.168.0/http/server.ts";
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
 import { routeSubscriptionWebhook } from "../_shared/gymWebhookRoute.ts";
+import { routeGymOneTimeOrder } from "../_shared/gymOneTimeWebhookRoute.ts";
 
 // Razorpay calls this endpoint from their servers, without a Supabase JWT.
 // This function MUST be deployed with --no-verify-jwt.
@@ -100,6 +101,7 @@ interface RazorpayPaymentEntity {
   amount: number;
   currency: string;
   status: string;
+  captured?: boolean;
   notes?: Record<string, string> | null;
   subscription_id?: string | null;
 }
@@ -113,6 +115,9 @@ interface RazorpayWebhookPayload {
     };
     payment?: {
       entity?: RazorpayPaymentEntity;
+    };
+    order?: {
+      entity?: { id: string; notes?: Record<string, string> | null };
     };
   };
 }
@@ -190,7 +195,63 @@ serve(async (req) => {
       console.error("Gym billing webhook update failed", { eventId, code: error.code, message: error.message });
       return json({ error: "db_update_failed" }, 500);
     }
+    const gymPayment = payload.payload?.payment?.entity;
+    if (eventType === "subscription.charged" && gymPayment?.id) {
+      const { error: historyError } = await admin.rpc("record_gym_subscription_payment", {
+        p_subscription_id: subscription.id,
+        p_payment_id: gymPayment.id,
+        p_amount_paise: gymPayment.amount,
+        p_period_start: unixToIso(subscription.current_start),
+        p_period_end: unixToIso(subscription.current_end),
+        p_event_id: eventId,
+      });
+      if (historyError) {
+        console.error("Gym subscription payment history failed", { eventId, code: historyError.code, message: historyError.message });
+        return json({ error: "db_update_failed" }, 500);
+      }
+    }
     return json({ ok: true, gym_billing: data });
+  }
+
+  // Route one-time Gym orders before the personal-plan webhook event log.
+  // The local order record is authoritative; notes are additional verification.
+  if (eventType === "payment.captured" || eventType === "order.paid") {
+    const payment = payload.payload?.payment?.entity;
+    const orderId = payload.payload?.order?.entity?.id ?? payment?.order_id ?? undefined;
+    if (orderId && payment?.id) {
+      let lookupFailed = false;
+      const routed = await routeGymOneTimeOrder(
+        orderId,
+        async (candidateOrderId) => {
+          const { data: gymOrder, error: lookupError } = await admin.from("gym_one_time_orders").select("order_id").eq("order_id", candidateOrderId).maybeSingle();
+          if (lookupError) { lookupFailed = true; console.error("Gym order lookup failed", { eventId, code: lookupError.code }); return false; }
+          return !!gymOrder;
+        },
+        async () => {
+        const verification = await verifyPaymentWithRazorpay(payment.id, orderId, 14900);
+        if (!verification.ok) {
+          const retryable = ["missing_credentials", "timeout", "network"].includes(verification.reason) || verification.reason.startsWith("http_");
+          if (retryable) return json({ error: "payment_verification_failed" }, 500);
+          return json({ ok: true, ignored: true, reason: verification.reason });
+        }
+        if (payment.currency !== "INR") return json({ ok: true, ignored: true, reason: "currency_mismatch" });
+        const { data: applied, error: applyError } = await admin.rpc("apply_gym_one_time_payment", {
+          p_order_id: orderId,
+          p_payment_id: payment.id,
+          p_amount_paise: payment.amount,
+          p_event_id: eventId,
+        });
+        if (applyError) {
+          console.error("Gym one-time payment application failed", { eventId, code: applyError.code, message: applyError.message });
+          return json({ error: "db_update_failed" }, 500);
+        }
+        return json({ ok: true, gym_payment: applied });
+        },
+        async () => null,
+      );
+      if (lookupFailed) return json({ error: "db_lookup_failed" }, 500);
+      if (routed) return routed;
+    }
   }
 
   // Idempotency: insert first. If the row already exists, we've seen this

@@ -7,7 +7,9 @@ describe('gym service error mapping', () => {
     'code_rate_limited','plan_required','already_member','request_pending','request_not_found',
     'request_not_pending','member_not_sharing','member_not_found','invalid_name',
     'name_consent_required','gym_request_limit','cannot_join_own_gym','subscription_exists',
-    'gym_not_resumable','rate_limited',
+    'gym_not_resumable','rate_limited','active_subscription_exists','one_time_period_active',
+    'one_time_order_pending','payment_misconfiguration','razorpay_create_failed','order_not_found',
+    'invalid_signature','payment_not_captured','payment_verification_failed','payment_apply_failed',
   ] as const)('maps %s', (code) => expect(gymErrorCode(`RPC error: ${code}`)).toBe(code));
   it('maps connection errors and unknown server errors', () => {
     expect(gymErrorCode('Failed to fetch')).toBe('network');

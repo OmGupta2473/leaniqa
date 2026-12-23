@@ -580,6 +580,12 @@ button.gym-row:disabled:hover {
 }
 .gym-page .gym-field-input::placeholder { color: var(--color-text-tertiary); }
 .gym-page .gym-grid-two { gap: 16px; }
+.gym-payment-options { display: grid; gap: 12px; width: 100%; }
+.gym-payment-choice { display: flex; min-height: 82px; align-items: center; justify-content: space-between; gap: 16px; padding: 14px 16px; border: 1px solid var(--color-border-subtle); border-radius: var(--radius-lg); background: color-mix(in srgb, var(--color-bg-elevated) 72%, transparent); }
+.gym-payment-copy { display: grid; gap: 4px; min-width: 0; }
+.gym-payment-copy strong { color: var(--color-text-primary); font-size: .96rem; }
+.gym-payment-copy small { color: var(--color-text-secondary); font-size: .82rem; line-height: 1.4; }
+.gym-payment-choice button { flex: 0 0 auto; }
 .gym-page .gym-grid-two > a { min-height: 220px; padding: clamp(20px, 4vw, 30px); border-radius: var(--radius-xl); transition: transform var(--duration-base) var(--ease-spring), border-color var(--duration-base) var(--ease-smooth); }
 .gym-page .gym-grid-two > a:hover { transform: translateY(-3px); border-color: var(--color-border-lime); }
 .gym-page .gym-skeleton { min-height: 112px; border-radius: var(--radius-xl); background: linear-gradient(100deg, var(--color-bg-elevated) 22%, var(--color-bg-overlay) 38%, var(--color-bg-elevated) 62%); background-size: 300% 100%; animation: gym-skeleton-shimmer 1.7s ease-in-out infinite; }
@@ -696,6 +702,8 @@ button.gym-row:disabled:hover {
   .gym-request-actions { grid-column: 2; }
   .gym-request-actions button { flex: 1; }
   .gym-stats-grid { grid-template-columns: 1fr; }
+  .gym-payment-choice { align-items: stretch; flex-direction: column; }
+  .gym-payment-choice button { width: 100%; }
 }
 @media (prefers-reduced-motion: reduce) {
   .gym-page *, .gym-page *::before, .gym-page *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; transition-duration: .01ms !important; }
