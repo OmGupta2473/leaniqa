@@ -238,3 +238,36 @@ describe('co-owner code flow', () => {
     expect(result.error).toBe(message);
   });
 });
+
+describe('gymOwnerService — co-owner management', () => {
+  it('creates and revokes codes through dedicated RPCs', async () => {
+    m.rpc.mockResolvedValueOnce({ data: 'C-NEWCODE', error: null });
+    const created = await gymOwnerService.createCoOwnerInvite('gym-1');
+    expect(m.rpc).toHaveBeenCalledWith('create_coowner_code', { p_gym_id: 'gym-1' });
+    expect(created).toEqual({ ok: true, data: { code: 'C-NEWCODE' } });
+
+    m.rpc.mockResolvedValueOnce({ data: null, error: null });
+    const revoked = await gymOwnerService.revokeCoOwnerCode('code-1');
+    expect(m.rpc).toHaveBeenCalledWith('revoke_coowner_code', { p_code_id: 'code-1' });
+    expect(revoked).toEqual({ ok: true });
+  });
+
+  it('removes a specified co-owner and maps owner-only rejection', async () => {
+    m.rpc.mockResolvedValueOnce({ data: null, error: null });
+    const removed = await gymOwnerService.removeCoOwnerMember('gym-1', 'user-2');
+    expect(m.rpc).toHaveBeenCalledWith('remove_coowner', { p_gym_id: 'gym-1', p_user_id: 'user-2' });
+    expect(removed).toEqual({ ok: true });
+
+    m.rpc.mockResolvedValueOnce({ data: null, error: { message: 'not_gym_owner', code: '42501' } });
+    const rejected = await gymOwnerService.removeCoOwnerMember('gym-1', 'user-2');
+    expect(rejected.ok).toBe(false);
+    expect(rejected.errorCode).toBe('not_gym_owner');
+  });
+
+  it('leaves a co-owner role through the co-owner RPC', async () => {
+    m.rpc.mockResolvedValue({ data: null, error: null });
+    const left = await gymOwnerService.leaveAsCoOwner('gym-1');
+    expect(m.rpc).toHaveBeenCalledWith('leave_as_coowner', { p_gym_id: 'gym-1' });
+    expect(left).toEqual({ ok: true });
+  });
+});
