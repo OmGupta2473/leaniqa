@@ -62,15 +62,43 @@ serve(async (req) => {
       );
     }
 
+    // Use effective status, not raw status. A row with status='expired',
+    // status='halted', or status='active'/'cancelled' past its
+    // current_period_end is already effectively inactive. Returning a
+    // non-blocking response (instead of the old 400 for status='expired')
+    // lets the client update its UI. resolve_user_access is the single
+    // source of truth; do not reimplement the policy here.
+    const { data: accessRows, error: accessError } = await admin.rpc(
+      "resolve_user_access",
+      { p_user_id: user.id },
+    );
+    if (accessError) {
+      console.error("resolve_user_access failed", {
+        userId: user.id,
+        code: accessError.code,
+        message: accessError.message,
+      });
+      return json({ error: "db_error" }, 500);
+    }
+    const access = Array.isArray(accessRows) ? accessRows[0] : accessRows;
+
+    if (!access?.has_access) {
+      return json({
+        ok: true,
+        already_inactive: true,
+        current_period_end: sub.current_period_end,
+      });
+    }
+
+    // Effectively active. If already cancelled (access continues until
+    // period_end), return idempotently without a Razorpay call. Otherwise
+    // proceed to cancel at Razorpay as before.
     if (sub.status === "cancelled") {
       return json({
         ok: true,
         already_cancelled: true,
         current_period_end: sub.current_period_end,
       });
-    }
-    if (sub.status === "expired") {
-      return json({ error: "Subscription already ended." }, 400);
     }
 
     const keyId = Deno.env.get("RAZORPAY_KEY_ID");
