@@ -24,16 +24,12 @@ export function useCalculatedProfile(enabled = true) {
       data.dietaryPreference = profile.dietary_preference;
       
       const calcM = calculateMacros(profile.weight, profile.height, profile.age, profile.gender, profile.activity_level);
-      data.proteinMin = calcM.proteinMin;
-      data.proteinMax = calcM.proteinMax;
-      data.fatMin = calcM.fatMin;
-      data.fatMid = calcM.fatMid;
-      data.fatMax = calcM.fatMax;
-      data.carbMin = calcM.carbMin;
-      data.carbMid = calcM.carbMid;
-      data.carbMax = calcM.carbMax;
-      data.fiberMin = calcM.fiberMin;
-      data.fiberMax = calcM.fiberMax;
+      // Commit 4: the min/max range bands from calculateMacros reflected the
+      // pre-Commit-1 factor tables (1.6/1.8/2.0/2.2) and had no consumers in
+      // src/ — the UI only shows the mid targets derived from
+      // profile.{protein,fat,carbs}_target. Dropped to keep mergedData
+      // honest. calcM is still used for tdee (calculateGoalStats) and the
+      // proteinMid fallback below.
       
       if (goal) {
         data.currentBodyFatPct = goal.current_bf;
