@@ -20,6 +20,7 @@ import {
   proteinFactorFor,
   fatFactorFor,
   selectProteinBasisKg,
+  isGymActivity,
   NON_GYM_PROTEIN_HARD_FLOOR_G_PER_KG,
 } from './paceEngine';
 
@@ -181,8 +182,13 @@ export function calculatePlan(input: OnboardingInput, goal: GoalType, gainPacePc
     proteinFloorG,
   );
 
+  // Non-gym cut: fat basis = protein basis (same rationale as paceEngine).
+  // Gym cut and all non-cut goals keep current weight.
+  const fatBasisKg = goal === 'cut' && !isGymActivity(input.activity)
+    ? proteinBasisKg
+    : input.weightKg;
   const fatG = Math.round(Math.max(
-    input.weightKg * fatFactorFor(goal, factorPace, input.activity),
+    fatBasisKg * fatFactorFor(goal, factorPace, input.activity),
     (targetCalories * 0.25) / 9,
   ));
 

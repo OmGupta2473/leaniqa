@@ -322,8 +322,14 @@ export function computePacePlan(input: PacePlanInput): PacePlan {
     proteinFloorG,
   );
 
+  // Non-gym cut: base fat on the protein basis weight so a high-BMI user's
+  // fat doesn't balloon to 40%+ of calories when the protein basis is much
+  // lower than current weight. Gym users keep current weight — the gym fat
+  // tiers (0.7/0.8 g/kg) are already set against full bodyweight. The
+  // 25%-of-kcal floor still applies either way.
+  const fatBasisKg = isGymActivity(activity) ? input.weightKg : basisWeightKg;
   const fatG = Math.round(Math.max(
-    input.weightKg * fatFactorFor('cut', input.pace, activity),
+    fatBasisKg * fatFactorFor('cut', input.pace, activity),
     (targetKcal * 0.25) / 9,
   ));
 

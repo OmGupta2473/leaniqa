@@ -181,8 +181,8 @@ describe('computePacePlan', () => {
         pace: 22,
         targetKcal: 1666,
         proteinG: 103,
-        fatG: 55,
-        carbsG: 190,
+        fatG: 51,
+        carbsG: 199,
         deficitKcal: 470,
         deficitPct: 22,
       },
@@ -193,8 +193,8 @@ describe('computePacePlan', () => {
         pace: 16,
         targetKcal: 1794,
         proteinG: 103,
-        fatG: 55,
-        carbsG: 222,
+        fatG: 51,
+        carbsG: 231,
         deficitKcal: 342,
         deficitPct: 16,
       },
@@ -205,8 +205,8 @@ describe('computePacePlan', () => {
         pace: 10,
         targetKcal: 1922,
         proteinG: 103,
-        fatG: 55,
-        carbsG: 254,
+        fatG: 53,
+        carbsG: 258,
         deficitKcal: 214,
         deficitPct: 10,
       },
@@ -270,6 +270,42 @@ describe('computePacePlan', () => {
     // @ts-expect-error testing runtime validation
     expect(() => computePacePlan({ ...base, pace: 17 })).toThrow('pace must be one of 22, 16, 10, 6');
   });
+
+  it('T-FATBASIS-1: 140kg/175cm non-gym cut — fat uses protein basis; ≤ 30% of kcal', () => {
+    // BMR(140,175,30,Male)=2349; TDEE sedentary=2819; pace 22 target=2199
+    // basis (Devine-adjusted): 70.47 + 0.4*(140-70.47) = 98.28
+    // protein = round(98.28*1.4) = 138
+    // fat = max(round(98.28*0.7)=69, round(2199*0.25/9)=61) = 69
+    const result = computePacePlan({
+      weightKg: 140,
+      maintenanceKcal: 2819,
+      pace: 22,
+      activity: 'sedentary',
+      age: 30,
+      heightCm: 175,
+      sex: 'Male',
+    });
+    expect(result.proteinG).toBe(138);
+    expect(result.fatG).toBe(69);
+    expect((result.fatG * 9) / result.targetKcal).toBeLessThanOrEqual(0.30);
+  });
+
+  it('T-FATBASIS-2: 140kg/175cm gym cut — fat uses current weight (unchanged)', () => {
+    // TDEE moderate = 2349 * 1.55 = 3641; pace 22 target = 2840
+    // gym basis = 140; protein = round(140*2.1) = 294; fat = round(140*0.7) = 98
+    const result = computePacePlan({
+      weightKg: 140,
+      maintenanceKcal: 3641,
+      pace: 22,
+      activity: 'moderate',
+      age: 30,
+      heightCm: 175,
+      sex: 'Male',
+    });
+    expect(result.proteinG).toBe(294);
+    expect(result.fatG).toBe(98);
+  });
+});
   describe('mapDbActivityLabelToActivityLevel', () => {
   const cases: Array<[string | null | undefined, string]> = [
     ['Sedentary', 'sedentary'],
@@ -334,5 +370,5 @@ describe('computePacePlan', () => {
     expect(isGymActivity(mapDbActivityLabelToActivityLevel('Unknown'))).toBe(false);
   });
 });
-});
+
 

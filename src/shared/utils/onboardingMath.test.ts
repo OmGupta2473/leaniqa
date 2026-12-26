@@ -291,6 +291,31 @@ describe('onboardingMath', () => {
     const plan = calculatePlan(input, 'cut', 8, 22);
     expect(plan.proteinG).toBe(252);
   });
+
+  it('T-FATBASIS-3: 140kg/175cm non-gym cut — calculatePlan fat uses protein basis', () => {
+    const input: OnboardingInput = {
+      sex: 'Male', age: 30, heightCm: 175, weightKg: 140, activity: 'sedentary',
+    };
+    const plan = calculatePlan(input, 'cut');
+    // BMR 2349, TDEE 2819, target 2199; basis 98.28 (Devine-adjusted)
+    // protein = round(98.28*1.4) = 138; fat = max(round(98.28*0.7)=69, 61) = 69
+    expect(plan.proteinBasisKg).toBeCloseTo(98.28, 1);
+    expect(plan.proteinG).toBe(138);
+    expect(plan.fatG).toBe(69);
+    expect((plan.fatG * 9) / plan.targetCalories).toBeLessThanOrEqual(0.30);
+  });
+
+  it('T-FATBASIS-4: 140kg/175cm gym cut — calculatePlan fat uses current weight (unchanged)', () => {
+    const input: OnboardingInput = {
+      sex: 'Male', age: 30, heightCm: 175, weightKg: 140, activity: 'moderate',
+    };
+    const plan = calculatePlan(input, 'cut');
+    // TDEE moderate = 3641, target 2840; gym basis = 140
+    // protein = round(140*2.1) = 294; fat = round(140*0.7) = 98
+    expect(plan.proteinG).toBe(294);
+    expect(plan.fatG).toBe(98);
+  });
+});
     it('T-PB-12: basis changes smoothly across the Devine boundary (152 vs 152.5 cm, 70 kg male)', () => {
     const at152 = selectProteinBasisKg({
       weightKg: 70, heightCm: 152, sex: 'Male', activity: 'sedentary', goal: 'cut',
@@ -304,4 +329,4 @@ describe('onboardingMath', () => {
     expect(at152_5).toBeCloseTo(58.05, 1);
     expect(Math.abs(at152_5 - at152)).toBeLessThanOrEqual(8);
   });
-});
+
