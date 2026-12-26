@@ -25,6 +25,18 @@ export type GainPace = typeof GAIN_PACES[number];
 export const MAINTENANCE_PROTEIN_G_PER_KG = 1.6;
 export const MAINTENANCE_FAT_G_PER_KG = 0.9;
 
+// ─── Guardrails (Commit 3) ───────────────────────────────────────────────────
+export const BMI_MIN_CUT = 18.5;
+export const BMI_CLINICIAN_NOTE_THRESHOLD = 35;
+export const AGE_MIN_CUT = 18;
+export const AGE_REDUCED_CUT_PACES_THRESHOLD = 50;
+export const CALORIE_FLOOR_MALE = 1500;
+export const CALORIE_FLOOR_FEMALE = 1200;
+export const CUT_WEEKLY_RATE_CAP_PCT = 0.01;
+export const GYM_CUT_WEEKLY_RATE_CAP_PCT = 0.007;
+export const AGE_50_GYM_PROTEIN_BOOST = 0.2;
+export const PROTEIN_FACTOR_CAP_MULTIPLIER = 2.5;
+
 /**
  * Protein factor (g/kg) based on goal and pace.
  * For cut/bulk, pace-specific factor takes precedence.
@@ -34,6 +46,83 @@ export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active' | 'ath
 
 export function isGymActivity(activity: ActivityLevel): boolean {
   return activity === 'moderate' || activity === 'active' || activity === 'athlete';
+}
+
+/**
+ * Cut eligibility from age + BMI. BMI < 18.5 or age < 18 → cutBlocked.
+ * BMI > 35 → clinicianNote (a "talk to a clinician" banner).
+ * BMI is computed inline (not via onboardingMath.calculateBMI) to keep the
+ * module dependency direction one-way (onboardingMath → paceEngine).
+ */
+export function evaluateCutEligibility(
+  age: number,
+  heightCm: number,
+  weightKg: number,
+): { bmi: number; cutBlocked: boolean; clinicianNote: boolean } {
+  const heightM = heightCm / 100;
+  const bmi =
+    Number.isFinite(heightM) && heightM > 0
+      ? weightKg / (heightM * heightM)
+      : 0;
+  return {
+    bmi,
+    cutBlocked: age < AGE_MIN_CUT || bmi < BMI_MIN_CUT,
+    clinicianNote: bmi > BMI_CLINICIAN_NOTE_THRESHOLD,
+  };
+}
+
+/**
+ * Cut paces available for a given age. For age > 50 the aggressive pace (22)
+ * is hidden; remaining list is [16, 10, 6]. Age 50 exactly → full list.
+ */
+export function getAvailableCutPaces(age: number): readonly CutPace[] {
+  if (age > AGE_REDUCED_CUT_PACES_THRESHOLD) {
+    return CUT_PACES.filter((p) => p !== 22) as CutPace[];
+  }
+  return CUT_PACES;
+}
+
+/**
+ * Applies the calorie floor and (for cut goals) the weekly-loss rate cap to
+ * a raw target. Order: rate cap first, then floor. Both flags can be true at
+ * the same time if the floor is stricter than the rate cap.
+ *
+ * Rate cap: (maintenance - target) * 7 / 7700 ≤ capPct * weightKg.
+ *   1.0% bodyweight/week for non-gym cut, 0.7% for gym cut.
+ * Floor: 1500 kcal (male), 1200 kcal (female) for all goals.
+ */
+export function applyCalorieGuardrails(args: {
+  targetCalories: number;
+  maintenanceKcal: number;
+  weightKg: number;
+  goal: 'cut' | 'recomp' | 'bulk' | 'maintain';
+  activity: ActivityLevel;
+  sex: 'Male' | 'Female';
+}): { targetCalories: number; calorieFloorApplied: boolean; rateCapApplied: boolean } {
+  let target = args.targetCalories;
+  let rateCapApplied = false;
+  let calorieFloorApplied = false;
+
+  if (args.goal === 'cut') {
+    const capPct = isGymActivity(args.activity)
+      ? GYM_CUT_WEEKLY_RATE_CAP_PCT
+      : CUT_WEEKLY_RATE_CAP_PCT;
+    const maxWeeklyLossKg = args.weightKg * capPct;
+    const maxDailyDeficit = (maxWeeklyLossKg * 7700) / 7;
+    const minTargetForCap = Math.round(args.maintenanceKcal - maxDailyDeficit);
+    if (target < minTargetForCap) {
+      target = minTargetForCap;
+      rateCapApplied = true;
+    }
+  }
+
+  const floor = args.sex === 'Female' ? CALORIE_FLOOR_FEMALE : CALORIE_FLOOR_MALE;
+  if (target < floor) {
+    target = floor;
+    calorieFloorApplied = true;
+  }
+
+  return { targetCalories: target, calorieFloorApplied, rateCapApplied };
 }
 
 /**
@@ -121,14 +210,21 @@ export function proteinFactorFor(
   age: number,
 ): number {
   if (isGymActivity(activity)) {
+    let base: number;
     if (goal === 'cut') {
-      if (paceValue === 22 || paceValue === 16) return 2.1;
-      if (paceValue === 10 || paceValue === 6) return 1.9;
-      return 2.1;
+      if (paceValue === 22 || paceValue === 16) base = 2.1;
+      else if (paceValue === 10 || paceValue === 6) base = 1.9;
+      else base = 2.1;
+    } else if (goal === 'recomp') {
+      base = 2.0;
+    } else if (goal === 'bulk') {
+      base = 1.8;
+    } else {
+      base = 1.6;
     }
-    if (goal === 'recomp') return 2.0;
-    if (goal === 'bulk') return 1.8;
-    return 1.6;
+    return age > AGE_REDUCED_CUT_PACES_THRESHOLD
+      ? base + AGE_50_GYM_PROTEIN_BOOST
+      : base;
   }
   // Non-gym
   if (goal === 'cut') return 1.4;
@@ -268,6 +364,12 @@ export interface PacePlan {
   deficitKcal: number;
   /** Percent (positive number, e.g. 22 for -22%). */
   deficitPct: number;
+  /** True if target was raised to the calorie floor. */
+  calorieFloorApplied: boolean;
+  /** True if target was raised to cap weekly loss at 1% / 0.7% bodyweight. */
+  rateCapApplied: boolean;
+  /** True if cut is blocked for this user (age < 18 or BMI < 18.5). */
+  cutBlocked: boolean;
 }
 
 export interface PacePlanInput {
@@ -299,10 +401,25 @@ export function computePacePlan(input: PacePlanInput): PacePlan {
 
   const activity = input.activity ?? 'sedentary';
   const age = input.age ?? 30;
+  const sex = input.sex ?? 'Male';
+  const heightCm = input.heightCm ?? 175;
 
-  const targetKcal = Math.round(
+  const rawTargetKcal = Math.round(
     input.maintenanceKcal * (1 - input.pace / 100),
   );
+  const {
+    targetCalories: targetKcal,
+    calorieFloorApplied,
+    rateCapApplied,
+  } = applyCalorieGuardrails({
+    targetCalories: rawTargetKcal,
+    maintenanceKcal: input.maintenanceKcal,
+    weightKg: input.weightKg,
+    goal: 'cut',
+    activity,
+    sex,
+  });
+  const { cutBlocked } = evaluateCutEligibility(age, heightCm, input.weightKg);
 
   const basisWeightKg = selectProteinBasisKg({
     weightKg: input.weightKg,
@@ -318,7 +435,7 @@ export function computePacePlan(input: PacePlanInput): PacePlan {
   );
   const proteinFloorG = Math.round(basisWeightKg * NON_GYM_PROTEIN_HARD_FLOOR_G_PER_KG);
   const proteinG = Math.max(
-    Math.min(rawProteinG, Math.round(input.weightKg * 2.2)),
+    Math.min(rawProteinG, Math.round(input.weightKg * PROTEIN_FACTOR_CAP_MULTIPLIER)),
     proteinFloorG,
   );
 
@@ -349,6 +466,9 @@ export function computePacePlan(input: PacePlanInput): PacePlan {
     carbsG,
     deficitKcal: input.maintenanceKcal - targetKcal,
     deficitPct: input.pace,
+    calorieFloorApplied,
+    rateCapApplied,
+    cutBlocked,
   };
 }
 export interface GainPlan {
@@ -397,7 +517,7 @@ export function computeGainPlan(input: GainPlanInput): GainPlan {
   );
   const proteinFloorG = Math.round(basisWeightKg * NON_GYM_PROTEIN_HARD_FLOOR_G_PER_KG);
   const proteinG = Math.max(
-    Math.min(rawProteinG, Math.round(input.weightKg * 2.2)),
+    Math.min(rawProteinG, Math.round(input.weightKg * PROTEIN_FACTOR_CAP_MULTIPLIER)),
     proteinFloorG,
   );
 

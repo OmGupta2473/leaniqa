@@ -29,6 +29,10 @@ import {
   computePacePlan,
   CUT_PACES,
   GAIN_PACES,
+  getAvailableCutPaces,
+  isGymActivity,
+  CALORIE_FLOOR_MALE,
+  CALORIE_FLOOR_FEMALE,
   type CutPace,
   type GainPace,
 } from '@/shared/utils/paceEngine';
@@ -460,7 +464,9 @@ function ActivityScreen({ draft, setDraft }: DraftProps) {
           disabled={draft.activity === null}
           onClick={() => {
             const bmi = calculateBMI(draft.heightCm!, draft.weightKg!);
-            const suggested = suggestGoal(bmi);
+            const suggestedRaw = suggestGoal(bmi);
+            const isUnder18 = (draft.age ?? 0) < 18;
+            const suggested = isUnder18 && suggestedRaw === 'cut' ? 'recomp' : suggestedRaw;
             setDraft((d) => ({
               ...d,
               step: 3,
@@ -605,7 +611,10 @@ export function PlanScreen({ draft, setDraft, onConsent }: DraftProps & {
   const [macroSheetOpen, setMacroSheetOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const [gainPace, setGainPace] = useState(8);
-  const [cutPace, setCutPace] = useState(22);
+  const [cutPace, setCutPace] = useState<CutPace>(() => {
+    const p = getAvailableCutPaces(draft.age ?? 30);
+    return p[0] ?? 22;
+  });
   const [pendingChange, setPendingChange] = useState<
     | { type: 'goal'; value: GoalType }
     | { type: 'cutPace'; value: CutPace }
@@ -761,6 +770,16 @@ export function PlanScreen({ draft, setDraft, onConsent }: DraftProps & {
           </div>
         )}
 
+        {plan.clinicianNote && (
+          <div className="mt-[clamp(0.75rem,2dvh,1.25rem)] rounded-xl border border-amber-500/30 bg-amber-500/5 p-3 flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-400 mt-0.5 shrink-0" />
+            <div className="text-[13px] text-amber-200/90 leading-relaxed">
+              Your BMI is {plan.bmi}. Consider talking to a clinician before making
+              major dietary changes.
+            </div>
+          </div>
+        )}
+
         <section className="mt-[clamp(0.75rem,2dvh,1.25rem)]">
           <div className="text-[clamp(0.7rem,1.8dvh,0.8rem)] uppercase tracking-wider text-zinc-500 mb-[clamp(0.4rem,1.2dvh,0.6rem)]">
             Your goal <span className="text-[#D4FF00]">*</span>
@@ -769,16 +788,20 @@ export function PlanScreen({ draft, setDraft, onConsent }: DraftProps & {
           <div className="grid grid-cols-3 gap-[clamp(0.35rem,1dvh,0.5rem)]">
             {GOAL_OPTIONS.map((opt) => {
               const active = goal === opt.id;
+              const cutBlockedForOption = opt.id === 'cut' && plan.cutBlocked;
               return (
                 <button
                   key={opt.id}
+                  disabled={cutBlockedForOption}
                   onClick={() => {
+                    if (cutBlockedForOption) return;
                     if (draft.macroOverrides != null) {
                       setPendingChange({ type: 'goal', value: opt.id });
                     } else {
                       setDraft((d) => ({ ...d, goalOverride: opt.id }));
                     }
                   }}
+                  aria-disabled={cutBlockedForOption || undefined}
                   className={`relative flex flex-col items-center justify-center gap-1 rounded-xl border py-[clamp(0.45rem,1.4dvh,0.7rem)] px-[clamp(0.25rem,1vw,0.5rem)] transition-colors ${
                     active
                       ? 'border-[#D4FF00]/60 bg-[#D4FF00]/8'
@@ -808,6 +831,13 @@ export function PlanScreen({ draft, setDraft, onConsent }: DraftProps & {
           <div className="mt-[clamp(0.4rem,1.2dvh,0.6rem)] text-[clamp(0.65rem,1.6dvh,0.78rem)] text-zinc-500 leading-snug text-center">
             {GOAL_OPTIONS.find((g) => g.id === goal)?.desc}
           </div>
+          {plan.cutBlocked && (
+            <div className="mt-2 text-[12px] text-amber-300 text-center leading-snug">
+              {input.age < 18
+                ? 'Lose Fat is not available under 18. Please talk to a doctor.'
+                : 'Lose Fat is not available at your BMI. Talk to a clinician.'}
+            </div>
+          )}
         </section>
 
         {goal === 'cut' && (
@@ -816,7 +846,7 @@ export function PlanScreen({ draft, setDraft, onConsent }: DraftProps & {
               Cut pace <span className="text-[#D4FF00]">*</span>
             </div>
             <div className="grid grid-cols-4 gap-[clamp(0.35rem,1dvh,0.5rem)]">
-              {CUT_PACES.map((p) => {
+              {getAvailableCutPaces(input.age).map((p) => {
                 const active = cutPace === p;
                 return (
                   <button
@@ -1001,6 +1031,23 @@ export function PlanScreen({ draft, setDraft, onConsent }: DraftProps & {
           </div>
         </div>
 
+        {(plan.calorieFloorApplied || plan.rateCapApplied) && (
+          <div className="mt-[clamp(0.5rem,1.4dvh,0.75rem)] rounded-xl border border-amber-500/30 bg-amber-500/5 p-[clamp(0.5rem,1.4dvh,0.75rem)] text-[clamp(0.68rem,1.75dvh,0.78rem)] text-amber-200 leading-relaxed space-y-1">
+            {plan.calorieFloorApplied && (
+              <div>
+                Target raised to the safe minimum of{' '}
+                {input.sex === 'Female' ? CALORIE_FLOOR_FEMALE : CALORIE_FLOOR_MALE} kcal/day.
+              </div>
+            )}
+            {plan.rateCapApplied && (
+              <div>
+                Target raised to cap weight loss at{' '}
+                {isGymActivity(input.activity) ? '0.7' : '1.0'}% bodyweight per week.
+              </div>
+            )}
+          </div>
+        )}
+
         <button
           onClick={() => navigate('/science')}
           className="mt-[clamp(0.5rem,1.4dvh,0.75rem)] w-full flex items-center justify-center gap-1.5 py-[clamp(0.45rem,1.3dvh,0.65rem)] rounded-xl border border-[#D4FF00]/25 bg-[#D4FF00]/5 text-[clamp(0.72rem,1.85dvh,0.85rem)] font-semibold text-[#D4FF00] hover:bg-[#D4FF00]/10 transition-colors"
@@ -1013,7 +1060,11 @@ export function PlanScreen({ draft, setDraft, onConsent }: DraftProps & {
 
       <footer className="flex-shrink-0 px-6 pb-8">
         <button
-          disabled={!draft.dietaryPreference || saving}
+          disabled={
+            !draft.dietaryPreference ||
+            saving ||
+            (goal === 'cut' && plan.cutBlocked)
+          }
           onClick={() => onConsent(commit)}
           className={`mt-3 w-full py-4 rounded-full font-semibold text-[15px] transition-all ${
             draft.dietaryPreference && !saving

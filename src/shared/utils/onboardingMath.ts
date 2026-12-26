@@ -21,7 +21,10 @@ import {
   fatFactorFor,
   selectProteinBasisKg,
   isGymActivity,
+  applyCalorieGuardrails,
+  evaluateCutEligibility,
   NON_GYM_PROTEIN_HARD_FLOOR_G_PER_KG,
+  PROTEIN_FACTOR_CAP_MULTIPLIER,
 } from './paceEngine';
 
 export interface OnboardingInput {
@@ -54,6 +57,14 @@ export interface OnboardingPlan {
    * and for non-cut plans; target/Devine-adjusted weight for non-gym cut.
    */
   proteinBasisKg: number;
+  /** True if targetCalories was clamped to the calorie floor (1500/1200). */
+  calorieFloorApplied: boolean;
+  /** True if targetCalories was clamped to cap weekly loss at 1%/0.7% BW. */
+  rateCapApplied: boolean;
+  /** True if cut is blocked for this user (age < 18 or BMI < 18.5). */
+  cutBlocked: boolean;
+  /** True if BMI > 35 (show a "talk to a clinician" note). */
+  clinicianNote: boolean;
 }
 
 export interface GoalTimeline {
@@ -160,7 +171,23 @@ export function calculatePlan(input: OnboardingInput, goal: GoalType, gainPacePc
     goal === 'bulk' ? gainPacePct / 100 :
     goal === 'cut'  ? -cutPacePct / 100 :
     GOAL_ADJUSTMENTS[goal];
-  const targetCalories = Math.round(maintenance * (1 + adj));
+  const rawTargetCalories = Math.round(maintenance * (1 + adj));
+
+  const { targetCalories, calorieFloorApplied, rateCapApplied } =
+    applyCalorieGuardrails({
+      targetCalories: rawTargetCalories,
+      maintenanceKcal: maintenance,
+      weightKg: input.weightKg,
+      goal,
+      activity: input.activity,
+      sex: input.sex,
+    });
+
+  const { cutBlocked, clinicianNote } = evaluateCutEligibility(
+    input.age,
+    input.heightCm,
+    input.weightKg,
+  );
 
   const factorPace = goal === 'cut' ? cutPacePct : goal === 'bulk' ? gainPacePct : null;
 
@@ -178,7 +205,7 @@ export function calculatePlan(input: OnboardingInput, goal: GoalType, gainPacePc
   );
   const proteinFloorG = Math.round(proteinBasisKg * NON_GYM_PROTEIN_HARD_FLOOR_G_PER_KG);
   const proteinG = Math.max(
-    Math.min(rawProteinG, Math.round(input.weightKg * 2.2)),
+    Math.min(rawProteinG, Math.round(input.weightKg * PROTEIN_FACTOR_CAP_MULTIPLIER)),
     proteinFloorG,
   );
 
@@ -211,6 +238,10 @@ export function calculatePlan(input: OnboardingInput, goal: GoalType, gainPacePc
     goalType: goal,
     goalAdjustmentPct: Math.round(adj * 100),
     proteinBasisKg,
+    calorieFloorApplied,
+    rateCapApplied,
+    cutBlocked,
+    clinicianNote,
   };
 }
 

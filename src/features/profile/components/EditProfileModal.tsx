@@ -222,6 +222,10 @@ function EditProfileModalInner({ onClose, profileData, goalData }: Omit<EditProf
             weightKg: parsedWeight,
             maintenanceKcal: recalculatedPlan.maintenance,
             pace: currentPace,
+            activity,
+            age: parsedAge,
+            heightCm: parsedHeight,
+            sex: (profileData?.gender ?? 'Male') as 'Male' | 'Female',
           })
         : null;
 

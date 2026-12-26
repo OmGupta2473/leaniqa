@@ -273,3 +273,50 @@ describe('OnboardingPage — custom macros', () => {
   });
 });
 });
+describe('OnboardingPage — guardrails (Commit 3)', () => {
+  it('T-GUARD-UI-1: BMI < 18.5 → Cut disabled', async () => {
+    const draft: OnboardingDraft = {
+      ...BASE_DRAFT,
+      weightKg: 50,      // 180cm → BMI 15.4
+      goalOverride: 'recomp',
+    };
+    renderPlanScreen(draft);
+    const cutBtn = screen.getByRole('button', { name: /lose fat/i });
+    expect(cutBtn).toBeDisabled();
+  });
+
+  it('T-GUARD-UI-2: age < 18 → Cut disabled', async () => {
+    const draft: OnboardingDraft = { ...BASE_DRAFT, age: 15, goalOverride: 'recomp' };
+    renderPlanScreen(draft);
+    expect(screen.getByRole('button', { name: /lose fat/i })).toBeDisabled();
+  });
+
+  it('T-GUARD-UI-3: BMI > 35 → clinician note shown', async () => {
+    const draft: OnboardingDraft = { ...BASE_DRAFT, weightKg: 120 };
+    renderPlanScreen(draft);
+    expect(screen.getByText(/clinician/i)).toBeInTheDocument();
+  });
+
+  it('T-GUARD-UI-4: age > 50 → pace 22 hidden from grid', async () => {
+    const draft: OnboardingDraft = {
+      ...BASE_DRAFT,
+      age: 51,
+      activity: 'moderate',
+      goalOverride: 'cut',
+    };
+    renderPlanScreen(draft);
+    expect(screen.queryByRole('button', { name: '−22%' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '−16%' })).toBeInTheDocument();
+  });
+
+  it('T-GUARD-UI-5: floor / rate-cap banner appears when guardrails apply', async () => {
+    // 80 kg athlete, cut 22% → rate-capped → banner text
+    const draft: OnboardingDraft = {
+      ...BASE_DRAFT,
+      activity: 'athlete',
+      goalOverride: 'cut',
+    };
+    renderPlanScreen(draft);
+    expect(screen.getByText(/cap weight loss at/i)).toBeInTheDocument();
+  });
+});

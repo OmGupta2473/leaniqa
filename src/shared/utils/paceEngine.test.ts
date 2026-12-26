@@ -8,7 +8,12 @@ import {
   mapDbActivityLabelToActivityLevel,
   DB_ACTIVITY_LABELS,
   isGymActivity,
+  getAvailableCutPaces,
+  evaluateCutEligibility,
+  applyCalorieGuardrails,
   CUT_PACES,
+  CALORIE_FLOOR_MALE,
+  CALORIE_FLOOR_FEMALE,
   type CutPace,
   type ActivityLevel,
 } from './paceEngine';
@@ -185,6 +190,9 @@ describe('computePacePlan', () => {
         carbsG: 199,
         deficitKcal: 470,
         deficitPct: 22,
+        calorieFloorApplied: false,
+        rateCapApplied: false,
+        cutBlocked: false,
       },
     },
     {
@@ -197,6 +205,9 @@ describe('computePacePlan', () => {
         carbsG: 231,
         deficitKcal: 342,
         deficitPct: 16,
+        calorieFloorApplied: false,
+        rateCapApplied: false,
+        cutBlocked: false,
       },
     },
     {
@@ -209,6 +220,9 @@ describe('computePacePlan', () => {
         carbsG: 258,
         deficitKcal: 214,
         deficitPct: 10,
+        calorieFloorApplied: false,
+        rateCapApplied: false,
+        cutBlocked: false,
       },
     },
     {
@@ -221,6 +235,9 @@ describe('computePacePlan', () => {
         carbsG: 273, // (2008 - 412 - 504) / 4 = 273
         deficitKcal: 128,
         deficitPct: 6,
+        calorieFloorApplied: false,
+        rateCapApplied: false,
+        cutBlocked: false,
       },
     },
   ];
@@ -370,5 +387,151 @@ describe('computePacePlan', () => {
     expect(isGymActivity(mapDbActivityLabelToActivityLevel('Unknown'))).toBe(false);
   });
 });
+describe('Guardrails — Commit 3', () => {
+  it('T-GUARD-FLOOR-1: 45kg female, 150cm, 30y, sedentary — cut target clamped to 1200', () => {
+    // BMR 1077, TDEE 1292, cut 22% → raw 1008 → floor 1200.
+    const r = computePacePlan({
+      weightKg: 45,
+      maintenanceKcal: 1292,
+      pace: 22,
+      activity: 'sedentary',
+      age: 30,
+      heightCm: 150,
+      sex: 'Female',
+    });
+    expect(r.calorieFloorApplied).toBe(true);
+    expect(r.rateCapApplied).toBe(false);
+    expect(r.targetKcal).toBe(CALORIE_FLOOR_FEMALE);
+  });
 
+  it('T-GUARD-FLOOR-2: male floor is 1500', () => {
+    // 50kg male, 160cm, 30y, sedentary: BMR 1280, TDEE 1536, cut 22% → raw 1198 → floor 1500.
+    const r = computePacePlan({
+      weightKg: 50,
+      maintenanceKcal: 1536,
+      pace: 22,
+      activity: 'sedentary',
+      age: 30,
+      heightCm: 160,
+      sex: 'Male',
+    });
+    expect(r.calorieFloorApplied).toBe(true);
+    expect(r.targetKcal).toBe(CALORIE_FLOOR_MALE);
+  });
+
+  it('T-GUARD-RATECAP-1: 80kg gym athlete cut 22% — rate capped at 0.7% BW', () => {
+    // TDEE athlete = 1780 * 1.9 = 3382. raw 22% target = 2638.
+    // gym cap 0.7% * 80 = 0.56 kg/week → 616/day → minTarget 2766.
+    const r = computePacePlan({
+      weightKg: 80,
+      maintenanceKcal: 3382,
+      pace: 22,
+      activity: 'athlete',
+      age: 30,
+      heightCm: 180,
+      sex: 'Male',
+    });
+    expect(r.rateCapApplied).toBe(true);
+    expect(r.targetKcal).toBe(2766);
+    expect(r.calorieFloorApplied).toBe(false);
+  });
+
+  it('T-GUARD-RATECAP-2: same weight non-gym — 22% cut does not exceed 1% BW cap', () => {
+    // non-gym cap 1% * 80 = 0.8 kg/week → 880/day → minTarget 2502 for maint 3382.
+    // raw 2638 > 2502 → no cap applied.
+    const r = computePacePlan({
+      weightKg: 80,
+      maintenanceKcal: 3382,
+      pace: 22,
+      activity: 'sedentary',
+      age: 30,
+      heightCm: 180,
+      sex: 'Male',
+    });
+    expect(r.rateCapApplied).toBe(false);
+    expect(r.targetKcal).toBe(2638);
+  });
+
+  it('T-GUARD-CUTBLOCKED-1: BMI 15.4 → cutBlocked true', () => {
+    const r = computePacePlan({
+      weightKg: 50,
+      maintenanceKcal: 1800,
+      pace: 22,
+      activity: 'sedentary',
+      age: 30,
+      heightCm: 180,
+      sex: 'Male',
+    });
+    expect(r.cutBlocked).toBe(true);
+  });
+
+  it('T-GUARD-CUTBLOCKED-2: age 17 → cutBlocked true', () => {
+    const r = computePacePlan({
+      weightKg: 80,
+      maintenanceKcal: 2500,
+      pace: 22,
+      activity: 'sedentary',
+      age: 17,
+      heightCm: 180,
+      sex: 'Male',
+    });
+    expect(r.cutBlocked).toBe(true);
+  });
+
+  it('T-GUARD-BOUNDARY-BMI-18_5: BMI 18.5 exact → not blocked', () => {
+    // 60 kg at 180 cm → BMI 18.52
+    const { cutBlocked } = evaluateCutEligibility(30, 180, 60);
+    expect(cutBlocked).toBe(false);
+  });
+
+  it('T-GUARD-BOUNDARY-BMI-18_4: BMI 18.4 → blocked', () => {
+    // 59.5 kg at 180 → BMI 18.36
+    const { cutBlocked } = evaluateCutEligibility(30, 180, 59.5);
+    expect(cutBlocked).toBe(true);
+  });
+
+  it('T-GUARD-BOUNDARY-AGE-18: age 18 exact → not blocked', () => {
+    const { cutBlocked } = evaluateCutEligibility(18, 180, 80);
+    expect(cutBlocked).toBe(false);
+  });
+
+  it('T-GUARD-BOUNDARY-AGE-17: age 17 → blocked', () => {
+    const { cutBlocked } = evaluateCutEligibility(17, 180, 80);
+    expect(cutBlocked).toBe(true);
+  });
+
+  it('T-GUARD-BOUNDARY-AGE-50: age 50 → pace 22 still available, no gym protein boost', () => {
+    expect(getAvailableCutPaces(50)).toEqual([22, 16, 10, 6]);
+    expect(proteinFactorFor('cut', 22, 'moderate', 50)).toBe(2.1);
+  });
+
+  it('T-GUARD-BOUNDARY-AGE-51: age 51 → pace 22 hidden, gym protein +0.2', () => {
+    expect(getAvailableCutPaces(51)).toEqual([16, 10, 6]);
+    expect(proteinFactorFor('cut', 22, 'moderate', 51)).toBeCloseTo(2.3, 5);
+    expect(proteinFactorFor('recomp', null, 'moderate', 51)).toBeCloseTo(2.2, 5);
+    expect(proteinFactorFor('bulk', 8, 'athlete', 51)).toBeCloseTo(2.0, 5);
+  });
+
+  it('T-GUARD-BOUNDARY-BMI-35: BMI 35 exact → no clinician note; 35.1 → note', () => {
+    // 98 kg at 167 cm → BMI 35.14
+    expect(evaluateCutEligibility(30, 167, 98).clinicianNote).toBe(true);
+    // 97.5 kg at 167 → BMI 34.96
+    expect(evaluateCutEligibility(30, 167, 97.5).clinicianNote).toBe(false);
+  });
+
+  it('T-GUARD-CAP-RAISE: gym age-51 protein factor 2.3 fits under the 2.5 cap', () => {
+    // 80 kg, athlete, cut pace 22, age 51: protein factor 2.3 → 184; cap 2.5*80 = 200.
+    const r = computePacePlan({
+      weightKg: 80,
+      maintenanceKcal: 3382,
+      pace: 22,
+      activity: 'athlete',
+      age: 51,
+      heightCm: 180,
+      sex: 'Male',
+    });
+    // Rate cap still applies at 0.7% → target 2766; protein = round(80 * 2.3) = 184.
+    expect(r.proteinG).toBe(184);
+  });
+});
 

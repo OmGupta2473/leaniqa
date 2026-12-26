@@ -23,7 +23,14 @@ import {
   type MacroDraft,
   type MacroValidationContext,
 } from "@/shared/utils/macroCustomization";
-import { selectProteinBasisKg } from "@/shared/utils/paceEngine";
+import {
+  selectProteinBasisKg,
+  getAvailableCutPaces,
+  CALORIE_FLOOR_MALE,
+  CALORIE_FLOOR_FEMALE,
+  GYM_CUT_WEEKLY_RATE_CAP_PCT,
+  CUT_WEEKLY_RATE_CAP_PCT,
+} from "@/shared/utils/paceEngine";
 
 interface EditNutritionModalProps {
   isOpen: boolean;
@@ -117,10 +124,11 @@ function EditNutritionModalInner({
   const [fat, setFat] = useState(
     String(calculatedData?.targetMacros?.fat ?? ""),
   );
+  const availableCutPaces = getAvailableCutPaces(age);
   const [pace, setPace] = useState<CutPace>(
-    currentCutPace && CUT_PACES.includes(currentCutPace as CutPace)
+    currentCutPace && availableCutPaces.includes(currentCutPace as CutPace)
       ? (currentCutPace as CutPace)
-      : 22,
+      : (availableCutPaces[0] ?? 22),
   );
   const [gainPace, setGainPace] = useState<GainPace>(
     currentGainPace && GAIN_PACES.includes(currentGainPace as GainPace)
@@ -243,7 +251,7 @@ function EditNutritionModalInner({
     goalType === "cut"
       ? customizing
         ? effectiveEditorState != null && validateCustomMacros(effectiveEditorState, validationContext).valid
-        : pacePlan != null
+        : pacePlan != null && !pacePlan.cutBlocked
       : goalType === "bulk"
       ? customizing
         ? effectiveEditorState != null && validateCustomMacros(effectiveEditorState, validationContext).valid
@@ -418,7 +426,7 @@ function EditNutritionModalInner({
               <section>
                 <div className={LABEL_CLASS}>Pace</div>
                 <div className="grid grid-cols-4 gap-2">
-                  {CUT_PACES.map((p) => (
+                  {availableCutPaces.map((p) => (
                     <button
                       key={p}
                       type="button"
@@ -682,6 +690,30 @@ function EditNutritionModalInner({
                 </section>
               )}
             </>
+          )}
+
+          {goalType === "cut" && pacePlan?.cutBlocked && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-[clamp(0.75rem,1.8dvh,1rem)] py-[clamp(0.5rem,1.4dvh,0.75rem)] text-[clamp(0.68rem,1.75dvh,0.78rem)] text-amber-200 leading-relaxed">
+              Cut is not available for your profile (BMI below 18.5 or age under 18).
+            </div>
+          )}
+          {goalType === "cut" && pacePlan && (pacePlan.calorieFloorApplied || pacePlan.rateCapApplied) && (
+            <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 px-[clamp(0.75rem,1.8dvh,1rem)] py-[clamp(0.5rem,1.4dvh,0.75rem)] text-[clamp(0.68rem,1.75dvh,0.78rem)] text-amber-200 leading-relaxed space-y-1">
+              {pacePlan.calorieFloorApplied && (
+                <div>
+                  Target raised to the safe minimum of{" "}
+                  {sex === "Female" ? CALORIE_FLOOR_FEMALE : CALORIE_FLOOR_MALE} kcal/day.
+                </div>
+              )}
+              {pacePlan.rateCapApplied && (
+                <div>
+                  Target raised to cap weight loss at{" "}
+                  {activity === "moderate" || activity === "active" || activity === "athlete"
+                    ? `${GYM_CUT_WEEKLY_RATE_CAP_PCT * 100}`
+                    : `${CUT_WEEKLY_RATE_CAP_PCT * 100}`}% bodyweight per week.
+                </div>
+              )}
+            </div>
           )}
 
           <div className="rounded-xl border border-zinc-800/60 bg-zinc-900/40 px-[clamp(0.75rem,1.8dvh,1rem)] py-[clamp(0.5rem,1.4dvh,0.75rem)]">
