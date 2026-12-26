@@ -2,9 +2,140 @@ import { describe, it, expect } from 'vitest';
 import {
   computeMaintenancePlan,
   computePacePlan,
+  fatFactorFor,
+  proteinFactorFor,
+  selectProteinBasisKg,
+  mapDbActivityLabelToActivityLevel,
+  DB_ACTIVITY_LABELS,
+  isGymActivity,
   CUT_PACES,
   type CutPace,
+  type ActivityLevel,
 } from './paceEngine';
+
+
+describe('proteinFactorFor — gym vs non-gym', () => {
+  const gymCases: Array<[ActivityLevel, 'cut' | 'recomp' | 'bulk', number | null, number]> = [
+    ['moderate', 'cut', 22, 2.1],
+    ['moderate', 'cut', 16, 2.1],
+    ['moderate', 'cut', 10, 1.9],
+    ['moderate', 'cut', 6, 1.9],
+    ['active', 'cut', 22, 2.1],
+    ['athlete', 'cut', 22, 2.1],
+    ['moderate', 'recomp', null, 2.0],
+    ['athlete', 'recomp', null, 2.0],
+    ['moderate', 'bulk', 8, 1.8],
+    ['athlete', 'bulk', 8, 1.8],
+  ];
+  gymCases.forEach(([activity, goal, pace, expected]) => {
+    it(`gym ${activity} ${goal} pace ${pace} -> ${expected}`, () => {
+      expect(proteinFactorFor(goal, pace, activity, 30)).toBe(expected);
+    });
+  });
+
+  it('non-gym cut -> 1.4', () => {
+    expect(proteinFactorFor('cut', 22, 'sedentary', 30)).toBe(1.4);
+    expect(proteinFactorFor('cut', 22, 'light', 30)).toBe(1.4);
+  });
+
+  it('non-gym age 40 boundary: 39 -> 1.1, 40 -> 1.3', () => {
+    expect(proteinFactorFor('recomp', null, 'sedentary', 39)).toBe(1.1);
+    expect(proteinFactorFor('recomp', null, 'sedentary', 40)).toBe(1.3);
+  });
+
+  it('non-gym bulk -> 1.2 (our choice; not in the source table)', () => {
+    expect(proteinFactorFor('bulk', 8, 'sedentary', 30)).toBe(1.2);
+  });
+
+  it('non-gym everyday / maintain / recomp -> 1.1', () => {
+    expect(proteinFactorFor('recomp', null, 'light', 30)).toBe(1.1);
+    expect(proteinFactorFor('maintain', null, 'sedentary', 30)).toBe(1.1);
+  });
+});
+
+describe('fatFactorFor — gym vs non-gym', () => {
+  it('gym cut tiers', () => {
+    expect(fatFactorFor('cut', 22, 'moderate')).toBe(0.7);
+    expect(fatFactorFor('cut', 16, 'moderate')).toBe(0.7);
+    expect(fatFactorFor('cut', 10, 'moderate')).toBe(0.8);
+    expect(fatFactorFor('cut', 6, 'moderate')).toBe(0.8);
+  });
+  it('gym recomp / bulk / maintain', () => {
+    expect(fatFactorFor('recomp', null, 'athlete')).toBe(0.8);
+    expect(fatFactorFor('bulk', 8, 'moderate')).toBe(0.95);
+    expect(fatFactorFor('maintain', null, 'active')).toBe(0.8);
+  });
+  it('non-gym values unchanged from legacy', () => {
+    expect(fatFactorFor('cut', 22, 'sedentary')).toBe(0.7);
+    expect(fatFactorFor('recomp', null, 'light')).toBe(0.85);
+    expect(fatFactorFor('bulk', 8, 'sedentary')).toBe(0.9);
+    expect(fatFactorFor('maintain', null, 'sedentary')).toBe(0.8);
+  });
+  it('no activity arg -> legacy fallback', () => {
+    expect(fatFactorFor('cut', 22)).toBe(0.7);
+    expect(fatFactorFor('bulk', 8)).toBe(0.9);
+  });
+});
+
+describe('selectProteinBasisKg', () => {
+  it('gym returns current weight', () => {
+    expect(selectProteinBasisKg({ weightKg: 78, heightCm: 175, sex: 'Male', activity: 'moderate', goal: 'cut', targetWeightKg: 65 })).toBe(78);
+  });
+  it('non-gym non-cut returns current weight', () => {
+    expect(selectProteinBasisKg({ weightKg: 78, heightCm: 175, sex: 'Male', activity: 'sedentary', goal: 'recomp' })).toBe(78);
+  });
+  it('non-gym cut with target_weight below current uses target', () => {
+    expect(selectProteinBasisKg({ weightKg: 100, heightCm: 170, sex: 'Male', activity: 'sedentary', goal: 'cut', targetWeightKg: 80 })).toBe(80);
+  });
+  it('non-gym cut with target_weight >= current ignores target', () => {
+    // BMI 100/1.7^2 = 34.6 >= 25 -> Devine male at 170cm: 50 + 2.3*((170/2.54)-60) = 50 + 2.3*6.93 = 65.94 -> adjusted 65.94 + 0.4*(100-65.94) = 79.56
+    const v = selectProteinBasisKg({ weightKg: 100, heightCm: 170, sex: 'Male', activity: 'sedentary', goal: 'cut', targetWeightKg: 110 });
+    expect(v).toBeCloseTo(79.56, 1);
+  });
+  it('non-gym cut, no target, BMI < 25 -> current weight', () => {
+    expect(selectProteinBasisKg({ weightKg: 70, heightCm: 175, sex: 'Male', activity: 'sedentary', goal: 'cut' })).toBe(70);
+  });
+  it('short adult with BMI < 25 -> current weight (BMI guard trips first)', () => {
+    // 152cm, 55kg -> BMI 23.8 < 25 -> returns current weight before Devine is consulted
+    expect(
+      selectProteinBasisKg({
+        weightKg: 55,
+        heightCm: 152,
+        sex: 'Male',
+        activity: 'sedentary',
+        goal: 'cut',
+      }),
+    ).toBe(55);
+  });
+
+  it('short adult with BMI >= 25 -> BMI-22.5 fallback when Devine is unavailable', () => {
+    // 150cm woman, 70kg -> BMI 31.1 >= 25. Devine unavailable (150/2.54=59.06in <= 60).
+    // Fallback: weight at BMI 22.5 = 22.5 * 1.5^2 = 50.625 kg.
+    const basis = selectProteinBasisKg({
+      weightKg: 70,
+      heightCm: 150,
+      sex: 'Female',
+      activity: 'sedentary',
+      goal: 'cut',
+    });
+    expect(basis).toBeCloseTo(50.625, 2);
+  });
+
+  it('short adult fallback never returns above current weight', () => {
+    const basis = selectProteinBasisKg({
+      weightKg: 70,
+      heightCm: 150,
+      sex: 'Female',
+      activity: 'sedentary',
+      goal: 'cut',
+    });
+    expect(basis).toBeLessThanOrEqual(70);
+  });
+  it('never returns a basis above current weight', () => {
+    const v = selectProteinBasisKg({ weightKg: 60, heightCm: 180, sex: 'Female', activity: 'sedentary', goal: 'cut' });
+    expect(v).toBeLessThanOrEqual(60);
+  });
+});
 
 const base = { weightKg: 78, maintenanceKcal: 2136 };
 
@@ -36,15 +167,22 @@ describe('computeMaintenancePlan', () => {
 });
 
 describe('computePacePlan', () => {
+  // ComputePacePlan without activity/age defaults to non-gym (sedentary, 30).
+  // Non-gym cut protein factor = 1.4 g/kg (basisWeightKg == weightKg for BMI < 25;
+  // 78 kg / 178 cm -> BMI ~24.6, so current weight), fat factor = 0.7.
+  // ComputePacePlan without activity/age defaults to non-gym (sedentary, 30).
+  // heightCm omitted -> fallback 175. 78 kg / 175 cm -> BMI ~25.47 >= 25 ->
+  // non-gym cut uses Devine-adjusted basis: 70.46 + 0.4*(78-70.46) = 73.48.
+  // protein = round(73.48 * 1.4) = 103. fat = round(78 * 0.7) = 55.
   const paceTests: Array<{ pace: CutPace; expected: ReturnType<typeof computePacePlan> }> = [
     {
       pace: 22,
       expected: {
         pace: 22,
         targetKcal: 1666,
-        proteinG: 172,
+        proteinG: 103,
         fatG: 55,
-        carbsG: 121,
+        carbsG: 190,
         deficitKcal: 470,
         deficitPct: 22,
       },
@@ -54,9 +192,9 @@ describe('computePacePlan', () => {
       expected: {
         pace: 16,
         targetKcal: 1794,
-        proteinG: 172,
+        proteinG: 103,
         fatG: 55,
-        carbsG: 153,
+        carbsG: 222,
         deficitKcal: 342,
         deficitPct: 16,
       },
@@ -66,9 +204,9 @@ describe('computePacePlan', () => {
       expected: {
         pace: 10,
         targetKcal: 1922,
-        proteinG: 156,
+        proteinG: 103,
         fatG: 55,
-        carbsG: 201,
+        carbsG: 254,
         deficitKcal: 214,
         deficitPct: 10,
       },
@@ -78,9 +216,9 @@ describe('computePacePlan', () => {
       expected: {
         pace: 6,
         targetKcal: 2008,
-        proteinG: 156,
-        fatG: 56,
-        carbsG: 220,
+        proteinG: 103,
+        fatG: 56, // 25%-of-kcal floor (55.78 → 56) beats 78 × 0.7 = 54.6 → 55
+        carbsG: 273, // (2008 - 412 - 504) / 4 = 273
         deficitKcal: 128,
         deficitPct: 6,
       },
@@ -128,8 +266,73 @@ describe('computePacePlan', () => {
     });
   });
 
-  it('T-VALID-1: throws when pace is not in [14, 18, 22, 26]', () => {
+  it('T-VALID-1: throws when pace is not in [22, 16, 10, 6]', () => {
     // @ts-expect-error testing runtime validation
     expect(() => computePacePlan({ ...base, pace: 17 })).toThrow('pace must be one of 22, 16, 10, 6');
   });
+  describe('mapDbActivityLabelToActivityLevel', () => {
+  const cases: Array<[string | null | undefined, string]> = [
+    ['Sedentary', 'sedentary'],
+    ['Light', 'light'],
+    ['Lightly Active', 'light'],
+    ['Moderate', 'moderate'],
+    ['Moderately Active', 'moderate'],
+    ['Active', 'active'],
+    ['Very Active', 'active'],
+    ['Very active', 'athlete'],
+    ['Athlete', 'athlete'],
+    // Unknowns / missing → safe default (non-gym)
+    [null, 'sedentary'],
+    [undefined, 'sedentary'],
+    ['', 'sedentary'],
+    ['Unknown', 'sedentary'],
+    ['gym-bro', 'sedentary'],
+  ];
+
+  cases.forEach(([input, expected]) => {
+    it(`maps ${JSON.stringify(input)} -> ${expected}`, () => {
+      expect(mapDbActivityLabelToActivityLevel(input)).toBe(expected);
+    });
+  });
+
+  it('maps every label in DB_ACTIVITY_LABELS exactly as specified', () => {
+    const expected: Record<string, ActivityLevel> = {
+      'Sedentary': 'sedentary',
+      'Light': 'light',
+      'Lightly Active': 'light',
+      'Moderate': 'moderate',
+      'Moderately Active': 'moderate',
+      'Active': 'active',
+      'Very Active': 'active',
+      'Very active': 'athlete',
+      'Athlete': 'athlete',
+    };
+    for (const label of DB_ACTIVITY_LABELS) {
+      expect(mapDbActivityLabelToActivityLevel(label)).toBe(expected[label]);
+    }
+  });
+
+  it('trims whitespace before mapping', () => {
+    expect(mapDbActivityLabelToActivityLevel('  Moderate  ')).toBe('moderate');
+    expect(mapDbActivityLabelToActivityLevel('Active ')).toBe('active');
+  });
+
+  it('gym labels all map into the gym group', () => {
+    expect(isGymActivity(mapDbActivityLabelToActivityLevel('Moderate'))).toBe(true);
+    expect(isGymActivity(mapDbActivityLabelToActivityLevel('Moderately Active'))).toBe(true);
+    expect(isGymActivity(mapDbActivityLabelToActivityLevel('Active'))).toBe(true);
+    expect(isGymActivity(mapDbActivityLabelToActivityLevel('Very Active'))).toBe(true);
+    expect(isGymActivity(mapDbActivityLabelToActivityLevel('Very active'))).toBe(true);
+    expect(isGymActivity(mapDbActivityLabelToActivityLevel('Athlete'))).toBe(true);
+  });
+
+  it('non-gym labels all map into the non-gym group', () => {
+    expect(isGymActivity(mapDbActivityLabelToActivityLevel('Sedentary'))).toBe(false);
+    expect(isGymActivity(mapDbActivityLabelToActivityLevel('Light'))).toBe(false);
+    expect(isGymActivity(mapDbActivityLabelToActivityLevel('Lightly Active'))).toBe(false);
+    expect(isGymActivity(mapDbActivityLabelToActivityLevel(null))).toBe(false);
+    expect(isGymActivity(mapDbActivityLabelToActivityLevel('Unknown'))).toBe(false);
+  });
 });
+});
+

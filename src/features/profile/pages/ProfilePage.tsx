@@ -11,7 +11,7 @@ import { ChevronLeft, LogOut, AlertTriangle, TrendingDown, TrendingUp, Target } 
 import '@/features/gym/styles/gymOwner.css';
 import { useCalculatedProfile } from '@/shared/hooks/useCalculatedProfile';
 
-import { computeMaintenancePlan } from '@/shared/utils/paceEngine';
+import { computeMaintenancePlan, mapDbActivityLabelToActivityLevel } from '@/shared/utils/paceEngine';
 import { motion, AnimatePresence } from 'motion/react';
 import { authService } from '@/features/auth/services/authService';
 import { haptics } from '@/shared/utils/haptics';
@@ -773,6 +773,11 @@ export function ProfilePage() {
         maintenanceKcal={Math.round(profile?.maintenance_kcal ?? 0)}
         currentCutPace={goal?.cut_pace ?? null}
         currentGainPace={goal?.gain_pace ?? null}
+        activity={mapDbActivityLabelToActivityLevel(profile?.activity_level)}
+        age={profile?.age ?? 30}
+        heightCm={profile?.height ?? 175}
+        sex={(profile?.gender === 'Female' ? 'Female' : 'Male')}
+        targetWeightKg={goal?.target_weight ?? null}
       />
       <CancelRenewalSheet
         isOpen={showCancelSheet}

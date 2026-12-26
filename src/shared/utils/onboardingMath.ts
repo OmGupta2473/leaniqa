@@ -16,7 +16,12 @@ export type ActivityLevel = 'sedentary' | 'light' | 'moderate' | 'active' | 'ath
 
 export type GoalType = 'cut' | 'recomp' | 'bulk';
 
-import { proteinFactorFor, fatFactorFor } from './paceEngine';
+import {
+  proteinFactorFor,
+  fatFactorFor,
+  selectProteinBasisKg,
+  NON_GYM_PROTEIN_HARD_FLOOR_G_PER_KG,
+} from './paceEngine';
 
 export interface OnboardingInput {
   sex: Sex;
@@ -24,6 +29,13 @@ export interface OnboardingInput {
   heightCm: number;
   weightKg: number;
   activity: ActivityLevel;
+  /**
+   * Optional. When set and below weightKg, non-gym cut plans use this as the
+   * protein basis weight. Sourced from goals.target_weight where available
+   * (EditNutritionModal). Onboarding leaves it undefined — non-gym cut users
+   * who complete onboarding get the BMI-adjusted Devine basis instead.
+   */
+  targetWeightKg?: number | null;
 }
 
 export interface OnboardingPlan {
@@ -36,6 +48,11 @@ export interface OnboardingPlan {
   bmi: number;
   goalType: GoalType; // the goal this plan was computed for
   goalAdjustmentPct: number; // e.g. -15 for cut, 0 for recomp, +10 for bulk
+  /**
+   * The weight (kg) used to compute protein — current weight for gym users
+   * and for non-cut plans; target/Devine-adjusted weight for non-gym cut.
+   */
+  proteinBasisKg: number;
 }
 
 export interface GoalTimeline {
@@ -145,16 +162,32 @@ export function calculatePlan(input: OnboardingInput, goal: GoalType, gainPacePc
   const targetCalories = Math.round(maintenance * (1 + adj));
 
   const factorPace = goal === 'cut' ? cutPacePct : goal === 'bulk' ? gainPacePct : null;
-  const proteinG = Math.min(
-    Math.round(input.weightKg * proteinFactorFor(goal, factorPace)),
-    Math.round(input.weightKg * 2.2),
+
+  const proteinBasisKg = selectProteinBasisKg({
+    weightKg: input.weightKg,
+    heightCm: input.heightCm,
+    sex: input.sex,
+    activity: input.activity,
+    goal,
+    targetWeightKg: input.targetWeightKg ?? null,
+  });
+
+  const rawProteinG = Math.round(
+    proteinBasisKg * proteinFactorFor(goal, factorPace, input.activity, input.age),
   );
+  const proteinFloorG = Math.round(proteinBasisKg * NON_GYM_PROTEIN_HARD_FLOOR_G_PER_KG);
+  const proteinG = Math.max(
+    Math.min(rawProteinG, Math.round(input.weightKg * 2.2)),
+    proteinFloorG,
+  );
+
   const fatG = Math.round(Math.max(
-    input.weightKg * fatFactorFor(goal),
+    input.weightKg * fatFactorFor(goal, factorPace, input.activity),
     (targetCalories * 0.25) / 9,
   ));
+
   let carbsG = Math.max(0, Math.round(
-    (targetCalories - proteinG * 4 - fatG * 9) / 4
+    (targetCalories - proteinG * 4 - fatG * 9) / 4,
   ));
   const roundCheck = targetCalories - (proteinG * 4 + fatG * 9 + carbsG * 4);
   if (Math.abs(roundCheck) > 5) {
@@ -171,6 +204,7 @@ export function calculatePlan(input: OnboardingInput, goal: GoalType, gainPacePc
     bmi: calculateBMI(input.heightCm, input.weightKg),
     goalType: goal,
     goalAdjustmentPct: Math.round(adj * 100),
+    proteinBasisKg,
   };
 }
 

@@ -13,6 +13,7 @@ import {
   GAIN_PACES,
   type CutPace,
   type GainPace,
+  type ActivityLevel,
 } from "@/shared/utils/paceEngine";
 import { deriveCarbsFromKcal } from "@/shared/utils/macroReconciliation";
 import { syncCurrentWeekReport } from "@/features/reports/utils/syncCurrentWeek";
@@ -26,6 +27,12 @@ interface EditNutritionModalProps {
   maintenanceKcal: number;
   currentCutPace: number | null;
   currentGainPace: number | null;
+  /** Added in Commit 1 — see onboardingMath.selectProteinBasisKg. */
+  activity: ActivityLevel;
+  age: number;
+  heightCm: number;
+  sex: "Male" | "Female";
+  targetWeightKg: number | null;
 }
 
 const INPUT_CLASS =
@@ -43,6 +50,11 @@ export function EditNutritionModal({
   maintenanceKcal,
   currentCutPace,
   currentGainPace,
+  activity,
+  age,
+  heightCm,
+  sex,
+  targetWeightKg,
 }: EditNutritionModalProps) {
   if (typeof document === "undefined") return null;
 
@@ -57,6 +69,11 @@ export function EditNutritionModal({
           maintenanceKcal={maintenanceKcal}
           currentCutPace={currentCutPace}
           currentGainPace={currentGainPace}
+          activity={activity}
+          age={age}
+          heightCm={heightCm}
+          sex={sex}
+          targetWeightKg={targetWeightKg}
         />
       )}
     </AnimatePresence>,
@@ -72,6 +89,11 @@ function EditNutritionModalInner({
   maintenanceKcal,
   currentCutPace,
   currentGainPace,
+  activity,
+  age,
+  heightCm,
+  sex,
+  targetWeightKg,
 }: Omit<EditNutritionModalProps, "isOpen">) {
   const queryClient = useQueryClient();
 
@@ -99,21 +121,39 @@ function EditNutritionModalInner({
     if (goalType !== "cut") return null;
     if (!weightKg || !maintenanceKcal) return null;
     try {
-      return computePacePlan({ weightKg, maintenanceKcal, pace });
+      return computePacePlan({
+        weightKg,
+        maintenanceKcal,
+        pace,
+        activity,
+        age,
+        heightCm,
+        sex,
+        targetWeightKg,
+      });
     } catch {
       return null;
     }
-  }, [goalType, weightKg, maintenanceKcal, pace]);
+  }, [goalType, weightKg, maintenanceKcal, pace, activity, age, heightCm, sex, targetWeightKg]);
 
   const gainPlan = useMemo(() => {
     if (goalType !== "bulk") return null;
     if (!weightKg || !maintenanceKcal) return null;
     try {
-      return computeGainPlan({ weightKg, maintenanceKcal, gainPace });
+      return computeGainPlan({
+        weightKg,
+        maintenanceKcal,
+        gainPace,
+        activity,
+        age,
+        heightCm,
+        sex,
+        targetWeightKg,
+      });
     } catch {
       return null;
     }
-  }, [goalType, weightKg, maintenanceKcal, gainPace]);
+  }, [goalType, weightKg, maintenanceKcal, gainPace, activity, age, heightCm, sex, targetWeightKg]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

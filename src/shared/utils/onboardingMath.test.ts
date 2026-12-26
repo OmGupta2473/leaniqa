@@ -12,6 +12,7 @@ import {
   type OnboardingInput,
   type GoalType,
 } from './onboardingMath';
+import { selectProteinBasisKg } from './paceEngine';
 
 // 80 kg, 180 cm, 30 y/o sedentary male - reused by the plan tests.
 const baseInput: OnboardingInput = {
@@ -79,42 +80,45 @@ describe('onboardingMath', () => {
   it('T-9: suggestGoal(25) is cut (threshold is inclusive on the upper end)', () => {
     expect(suggestGoal(25)).toBe('cut');
   });
-  it('T-10: calculatePlan for a cut returns the expected numbers', () => {
+  it('T-10: calculatePlan for a cut returns the expected numbers (non-gym)', () => {
     const plan = calculatePlan(baseInput, 'cut');
 
     expect(plan.bmr).toBe(1780);
     expect(calculateMaintenance(baseInput)).toBe(2136); // 1780 * ACTIVITY_MULTIPLIERS.sedentary
     expect(plan.maintenance).toBe(2136);
     expect(plan.targetCalories).toBe(1666); // 2136 * (1 + GOAL_ADJUSTMENTS.cut)
-    // cut pace 22%: proteinFactor=2.2, fatFactor=0.7
-    expect(plan.proteinG).toBe(176); // min(round(80*2.2), round(80*2.2)) = min(176, 176)
-    expect(plan.fatG).toBe(56); // max(round(80*0.7), round(1666*0.25/9)) = max(56, 46)
-    expect(plan.carbsG).toBe(115); // (1666 - 176*4 - 56*9) / 4 = 114.5 -> 115
+    // sedentary -> non-gym cut protein factor 1.4, fat 0.7; basis = current (BMI 24.69 < 25)
+    expect(plan.proteinBasisKg).toBe(80);
+    expect(plan.proteinG).toBe(112); // round(80 * 1.4)
+    expect(plan.fatG).toBe(56); // max(round(80 * 0.7), round(1666 * 0.25 / 9)) = max(56, 46)
+    expect(plan.carbsG).toBe(179); // (1666 - 112*4 - 56*9) / 4 = 178.5 -> 179
     expect(plan.bmi).toBe(24.69);
     expect(plan.goalType).toBe('cut');
     expect(plan.goalAdjustmentPct).toBe(-22);
   });
 
-  it('T-11: calculatePlan for a recomp keeps maintenance and shifts macros', () => {
+  it('T-11: calculatePlan for a recomp keeps maintenance and shifts macros (non-gym)', () => {
     const plan = calculatePlan(baseInput, 'recomp');
 
     expect(plan.targetCalories).toBe(2136); // 2136 * (1 + GOAL_ADJUSTMENTS.recomp)
-    // recomp: proteinFactor=1.8, fatFactor=0.85
-    expect(plan.proteinG).toBe(144); // min(round(80*1.8), round(80*2.2)) = min(144, 176)
-    expect(plan.fatG).toBe(68); // max(round(80*0.85), round(2136*0.25/9)) = max(68, 59)
-    expect(plan.carbsG).toBe(237); // (2136 - 144*4 - 68*9) / 4 = 237
+    // sedentary, age 30 -> non-gym recomp protein 1.1, fat 0.85
+    expect(plan.proteinBasisKg).toBe(80);
+    expect(plan.proteinG).toBe(88); // round(80 * 1.1)
+    expect(plan.fatG).toBe(68); // max(round(80 * 0.85), round(2136 * 0.25 / 9)) = max(68, 59)
+    expect(plan.carbsG).toBe(293); // (2136 - 88*4 - 68*9) / 4 = 293
     expect(plan.goalType).toBe('recomp');
     expect(plan.goalAdjustmentPct).toBe(0);
   });
 
-  it('T-12: calculatePlan for a bulk raises target calories and lowers protein', () => {
+  it('T-12: calculatePlan for a bulk raises target calories and lowers protein (non-gym)', () => {
     const plan = calculatePlan(baseInput, 'bulk');
 
     expect(plan.targetCalories).toBe(2307); // 2136 * (1 + GOAL_ADJUSTMENTS.bulk)
-    // bulk pace 8%: proteinFactor=1.8, fatFactor=0.9
-    expect(plan.proteinG).toBe(144); // min(round(80*1.8), round(80*2.2)) = min(144, 176)
-    expect(plan.fatG).toBe(72); // max(round(80*0.9), round(2307*0.25/9)) = max(72, 64)
-    expect(plan.carbsG).toBe(271); // (2307 - 144*4 - 72*9) / 4 = 270.75 -> 271
+    // non-gym bulk: protein 1.2 (our choice for non-lifters), fat 0.9 (legacy)
+    expect(plan.proteinBasisKg).toBe(80);
+    expect(plan.proteinG).toBe(96); // round(80 * 1.2)
+    expect(plan.fatG).toBe(72); // max(round(80 * 0.9), round(2307 * 0.25 / 9)) = max(72, 64)
+    expect(plan.carbsG).toBe(319); // (2307 - 96*4 - 72*9) / 4 = 318.75 -> 319
     expect(plan.goalType).toBe('bulk');
     expect(plan.goalAdjustmentPct).toBe(8);
   });
@@ -202,4 +206,102 @@ describe('onboardingMath', () => {
       fatG: 52,
       carbsG: 204,
     });
+    
   });
+  describe('onboardingMath — protein basis + non-gym/gym factors', () => {
+  it('T-PB-1: non-gym cut, BMI < 25 -> basis = current weight', () => {
+    const plan = calculatePlan(baseInput, 'cut');
+    expect(plan.proteinBasisKg).toBe(80);
+  });
+
+  it('T-PB-2: non-gym cut, BMI >= 25 -> Devine-adjusted basis', () => {
+    const input: OnboardingInput = { ...baseInput, weightKg: 100, heightCm: 170 };
+    // BMI = 100 / 1.7^2 = 34.6; Devine male 170cm = 50 + 2.3 * ((170/2.54) - 60) = 65.94; adjusted = 65.94 + 0.4*(100-65.94) = 79.56
+    const plan = calculatePlan(input, 'cut');
+    expect(plan.proteinBasisKg).toBeCloseTo(79.56, 1);
+    // protein = round(79.56 * 1.4) = 111
+    expect(plan.proteinG).toBe(111);
+  });
+
+  it('T-PB-3: non-gym cut with target_weight < current -> basis = target', () => {
+    const input: OnboardingInput = { ...baseInput, weightKg: 100, heightCm: 170, targetWeightKg: 80 };
+    const plan = calculatePlan(input, 'cut');
+    expect(plan.proteinBasisKg).toBe(80);
+    expect(plan.proteinG).toBe(112); // round(80 * 1.4)
+  });
+
+  it('T-PB-4: gym user -> basis = current weight regardless of target', () => {
+    const input: OnboardingInput = { ...baseInput, activity: 'moderate', weightKg: 100, heightCm: 170, targetWeightKg: 80 };
+    const plan = calculatePlan(input, 'cut');
+    expect(plan.proteinBasisKg).toBe(100);
+    expect(plan.proteinG).toBe(210); // round(100 * 2.1)
+  });
+
+  it('T-PB-5: gym cut pace 22 -> protein 2.1 g/kg, fat floor beats g/kg', () => {
+    // moderate TDEE = 1780 * 1.55 = 2759; pace 22 target = 2759 * 0.78 = 2152
+    const input: OnboardingInput = { ...baseInput, activity: 'moderate', weightKg: 80 };
+    const plan = calculatePlan(input, 'cut', 8, 22);
+    expect(plan.proteinG).toBe(168); // round(80 * 2.1)
+    expect(plan.fatG).toBe(60); // max(round(80 * 0.7) = 56, round(2152 * 0.25 / 9) = 60) = 60
+  });
+
+  it('T-PB-6: gym cut pace 10 -> protein 1.9 g/kg, fat floor beats g/kg', () => {
+    // pace 10 target = 2759 * 0.90 = 2483
+    const input: OnboardingInput = { ...baseInput, activity: 'moderate', weightKg: 80 };
+    const plan = calculatePlan(input, 'cut', 8, 10);
+    expect(plan.proteinG).toBe(152); // round(80 * 1.9)
+    expect(plan.fatG).toBe(69); // max(64, round(2483 * 0.25 / 9) = 69) = 69
+  });
+
+  it('T-PB-7: gym recomp -> protein 2.0, fat floor from maintenance', () => {
+    // athlete TDEE = 1780 * 1.9 = 3382; recomp target = 3382
+    const input: OnboardingInput = { ...baseInput, activity: 'athlete' };
+    const plan = calculatePlan(input, 'recomp');
+    expect(plan.proteinG).toBe(160); // round(80 * 2.0)
+    expect(plan.fatG).toBe(94); // max(round(80 * 0.8) = 64, round(3382 * 0.25 / 9) = 94) = 94
+  });
+
+  it('T-PB-8: gym bulk -> protein 1.8, fat floor from surplus target', () => {
+    // moderate TDEE = 2759; bulk 8% target = 2759 * 1.08 = 2980
+    const input: OnboardingInput = { ...baseInput, activity: 'moderate' };
+    const plan = calculatePlan(input, 'bulk', 8);
+    expect(plan.proteinG).toBe(144); // round(80 * 1.8)
+    expect(plan.fatG).toBe(83); // max(round(80 * 0.95) = 76, round(2980 * 0.25 / 9) = 83) = 83
+  });
+
+  it('T-PB-9: no goal selected -> plan defaults to cut (pins OnboardingPage fallback)', () => {
+    // OnboardingPage: `const goal: GoalType = draft.goalOverride ?? 'cut'`
+    const draft: { goalOverride: GoalType | null } = { goalOverride: null };
+    const fallbackGoal: GoalType = draft.goalOverride ?? 'cut';
+    const withDefault = calculatePlan(baseInput, fallbackGoal, 8, 22);
+    const explicit = calculatePlan(baseInput, 'cut', 8, 22);
+    expect(withDefault).toEqual(explicit);
+  });
+
+  it('T-PB-10: non-gym age 39 vs 40 (recomp)', () => {
+    const age39: OnboardingInput = { ...baseInput, age: 39 };
+    const age40: OnboardingInput = { ...baseInput, age: 40 };
+    expect(calculatePlan(age39, 'recomp').proteinG).toBe(88); // 80 * 1.1
+    expect(calculatePlan(age40, 'recomp').proteinG).toBe(104); // 80 * 1.3
+  });
+
+  it('T-PB-11: protein cap 2.2 * weightKg still applies', () => {
+    // 120kg gym cut pace 22 -> 2.1 * 120 = 252, cap 264 -> 252
+    const input: OnboardingInput = { ...baseInput, activity: 'moderate', weightKg: 120 };
+    const plan = calculatePlan(input, 'cut', 8, 22);
+    expect(plan.proteinG).toBe(252);
+  });
+    it('T-PB-12: basis changes smoothly across the Devine boundary (152 vs 152.5 cm, 70 kg male)', () => {
+    const at152 = selectProteinBasisKg({
+      weightKg: 70, heightCm: 152, sex: 'Male', activity: 'sedentary', goal: 'cut',
+    });
+    const at152_5 = selectProteinBasisKg({
+      weightKg: 70, heightCm: 152.5, sex: 'Male', activity: 'sedentary', goal: 'cut',
+    });
+    // 152 cm: Devine unavailable (59.84 in) -> BMI-22.5 fallback = 22.5 * 1.52^2 = 51.98
+    // 152.5 cm: Devine available (60.04 in) -> 50 + 2.3*0.04 = 50.09 -> adjusted 58.05
+    expect(at152).toBeCloseTo(51.98, 1);
+    expect(at152_5).toBeCloseTo(58.05, 1);
+    expect(Math.abs(at152_5 - at152)).toBeLessThanOrEqual(8);
+  });
+});

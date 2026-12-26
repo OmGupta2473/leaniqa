@@ -2,6 +2,12 @@ import { useNavigate } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
 import { profileService } from '@/features/profile/services/profileService';
+import {
+  proteinFactorFor,
+  fatFactorFor,
+  isGymActivity,
+  mapDbActivityLabelToActivityLevel,
+} from '@/shared/utils/paceEngine';
 
 export function SciencePage() {
   const navigate = useNavigate();
@@ -26,6 +32,10 @@ export function SciencePage() {
   const gainPace = goal?.gain_pace ?? null;
   const weight = profile?.weight ?? 0;
   const maintenance = Math.round(profile?.maintenance_kcal ?? 0);
+
+  const activityLevel = mapDbActivityLabelToActivityLevel(profile?.activity_level);
+  const age = profile?.age ?? 30;
+  const isGym = isGymActivity(activityLevel);
   const targetKcal = profile?.target_kcal ?? 0;
   const proteinTarget = profile?.protein_target ?? 0;
   const fatTarget = profile?.fat_target ?? 0;
@@ -49,33 +59,31 @@ export function SciencePage() {
       ? `${maintenance} kcal * 1.00 = ${targetKcal} kcal`
       : '';
 
-  const proteinFactor =
-    goalType === 'cut'
-      ? (cutPace === 22 || cutPace === 16)
-        ? 2.2
-        : 2.0
-      : (goalType === 'bulk' || goalType === 'recomp')
-      ? 1.8
-      : 1.4;
+  const effectiveGoal =
+    goalType === 'cut' || goalType === 'bulk' || goalType === 'recomp'
+      ? goalType
+      : 'maintain';
+  const effectivePace =
+    effectiveGoal === 'cut' ? cutPace : effectiveGoal === 'bulk' ? gainPace : null;
+  const proteinFactor = proteinFactorFor(effectiveGoal, effectivePace, activityLevel, age);
 
   const proteinLine =
     `${proteinFactor} g per kg * ${weight} kg. ` +
-    (goalType === 'cut' && (cutPace === 22 || cutPace === 16)
-      ? 'At aggressive and moderate deficits we use 2.2 g/kg to protect muscle.'
-      : goalType === 'cut'
-      ? 'At standard and mild deficits we use 2.0 g/kg.'
-      : (goalType === 'bulk' || goalType === 'recomp')
-      ? 'Recomp and muscle gain use 1.8 g/kg.'
-      : 'Maintenance uses 1.4 g/kg.');
+    (isGym
+      ? effectiveGoal === 'cut'
+        ? `At a ${effectivePace}% deficit we use ${proteinFactor} g/kg to protect muscle.`
+        : effectiveGoal === 'recomp'
+        ? `Recomp uses ${proteinFactor} g/kg.`
+        : effectiveGoal === 'bulk'
+        ? `Muscle gain uses ${proteinFactor} g/kg.`
+        : `Maintenance uses ${proteinFactor} g/kg.`
+      : effectiveGoal === 'cut'
+      ? `Without regular training, a fat-loss target of ${proteinFactor} g/kg protects lean mass.`
+      : age >= 40
+      ? `For your age (${age}), ${proteinFactor} g/kg helps push back against muscle loss.`
+      : `Everyday maintenance uses ${proteinFactor} g/kg — enough for fullness and tissue repair.`);
 
-  const fatFactor =
-    goalType === 'cut'
-      ? 0.7
-      : goalType === 'recomp'
-      ? 0.85
-      : goalType === 'bulk'
-      ? 0.9
-      : 0.8;
+  const fatFactor = fatFactorFor(effectiveGoal, effectivePace, activityLevel);
 
   const weightFat = Math.round(weight * fatFactor);
   const calorieFat = Math.round((targetKcal * 0.25) / 9);

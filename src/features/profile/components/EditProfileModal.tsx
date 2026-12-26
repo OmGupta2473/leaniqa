@@ -33,7 +33,7 @@ const ACTIVITY_OPTIONS: {
   Icon: any;
 }[] = [
   { id: 'sedentary', dbLabel: 'Sedentary', label: 'Sedentary', description: 'Desk job, little or no exercise', Icon: Armchair },
-  { id: 'light',     dbLabel: 'Light',     label: 'Light',     description: 'Light exercise 1-3 days/week', Icon: Footprints },
+  { id: 'light',     dbLabel: 'Light',     label: 'Light',     description: 'Light exercise only, like walking, chores or light activity. No gym needed.', Icon: Footprints },
   { id: 'moderate',  dbLabel: 'Moderate',  label: 'Moderate',  description: 'Moderate exercise 3-5 days/week', Icon: Dumbbell },
   { id: 'active',    dbLabel: 'Active',    label: 'Active',    description: 'Hard exercise 6-7 days/week', Icon: Zap },
   { id: 'athlete',   dbLabel: 'Very active', label: 'Very Active', description: 'Intense daily training or physical job', Icon: Flame },

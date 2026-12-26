@@ -384,7 +384,7 @@ function BasicsScreen({ draft, setDraft }: DraftProps) {
 
 const ACTIVITY_OPTIONS: { id: ActivityLevel; label: string; desc: string; Icon: typeof Armchair }[] = [
   { id: 'sedentary', label: 'Sedentary', desc: 'Desk job, no exercise', Icon: Armchair },
-  { id: 'light', label: 'Lightly active', desc: 'Light exercise 1-3 days/week', Icon: Footprints },
+  { id: 'light', label: 'Lightly active', desc: 'Light exercise only, like walking, chores or light activity. No gym needed.', Icon: Footprints },
   { id: 'moderate', label: 'Moderately active', desc: 'Exercise 3-5 days/week', Icon: Dumbbell },
   { id: 'active', label: 'Very active', desc: 'Hard exercise 6-7 days/week', Icon: Zap },
   { id: 'athlete', label: 'Athlete', desc: 'Twice-a-day training, physical job', Icon: Flame },
