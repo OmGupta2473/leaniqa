@@ -26,3 +26,34 @@ export function derivePurchasePlan(
 export function isPromoOnly(accessReason: string): boolean {
   return accessReason === 'promo_active';
 }
+
+export type LeaniqaPlanType =
+  | 'discipline_monthly'
+  | 'premium_monthly'
+  | 'quarterly_399'
+  | 'premium_quarterly_799';
+
+export function planTypeForPurchase(
+  plan: 'discipline' | 'premium',
+  billingCycle: 'monthly' | 'quarterly',
+): LeaniqaPlanType {
+  if (plan === 'discipline') {
+    return billingCycle === 'monthly' ? 'discipline_monthly' : 'quarterly_399';
+  }
+  return billingCycle === 'monthly' ? 'premium_monthly' : 'premium_quarterly_799';
+}
+
+export function oneTimeAmountForPurchase(
+  plan: 'discipline' | 'premium',
+  billingCycle: 'monthly' | 'quarterly',
+): number {
+  if (plan === 'discipline') return billingCycle === 'monthly' ? 14900 : 39900;
+  return billingCycle === 'monthly' ? 29900 : 79900;
+}
+
+export function isRecurringPaymentFallback(status: number, error: string | null): boolean {
+  const message = (error ?? '').toLowerCase();
+  return status === 401 ||
+    message.includes('recurring_payment_not_enabled') ||
+    message.includes('recurring payments are not enabled');
+}

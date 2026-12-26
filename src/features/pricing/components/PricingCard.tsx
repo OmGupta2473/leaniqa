@@ -9,13 +9,13 @@ export type CardState = 'free' | 'one_time' | 'sub_active' | 'sub_cancelled';
 
 interface PricingCardProps {
   plan: PricingPlan;
-  billing: 'monthly' | 'annual';
+  billing: 'monthly' | 'quarterly';
   onSelect?: () => void;
   onOneTime?: () => void;
   loading?: boolean;
   oneTimeLoading?: boolean;
   currentPlan?: PlanId;
-  currentBillingCycle?: 'monthly' | 'annual' | null;
+  currentBillingCycle?: 'monthly' | 'quarterly' | null;
   cardState: CardState;
 }
 
@@ -23,15 +23,15 @@ const inr = (n: number) => n.toLocaleString('en-IN');
 
 function isDowngrade(
   currentPlan: PlanId | undefined,
-  currentCycle: 'monthly' | 'annual' | null | undefined,
+  currentCycle: 'monthly' | 'quarterly' | null | undefined,
   targetPlan: PlanId,
-  targetCycle: 'monthly' | 'annual',
+  targetCycle: 'monthly' | 'quarterly',
 ): boolean {
   if (!currentPlan || currentPlan === 'free') return false;
   if (currentPlan === 'premium' && targetPlan === 'discipline') return true;
   if (
     currentPlan === targetPlan &&
-    currentCycle === 'annual' &&
+    currentCycle === 'quarterly' &&
     targetCycle === 'monthly'
   ) {
     return true;
@@ -69,21 +69,20 @@ export function PricingCard({
 
   const userHasPaidAccess = currentPlan && currentPlan !== 'free';
 
-  // One-time is available on paid plans, monthly billing only, and never
+  // One-time is available on paid plans in monthly or quarterly form, and never
   // for active or cancelled subscription users (Razorpay manages those).
   const showOneTime =
-    billing === 'monthly' &&
     plan.monthlyINR > 0 &&
     plan.id !== 'free' &&
     !!onOneTime &&
     cardState !== 'sub_active' &&
     cardState !== 'sub_cancelled';
 
-  const annual = billing === 'annual';
-  const price = annual ? plan.annualINR : plan.monthlyINR;
-  const savings = Math.max(0, plan.monthlyINR * 12 - plan.annualINR);
+  const quarterly = billing === 'quarterly';
+  const price = quarterly ? plan.quarterlyINR : plan.monthlyINR;
+  const savings = Math.max(0, plan.monthlyINR * 3 - plan.quarterlyINR);
   const display = plan.monthlyINR === 0 ? '₹0' : `₹${inr(price)}`;
-  const suffix = plan.monthlyINR === 0 ? '' : annual ? '/yr' : '/mo';
+  const suffix = plan.monthlyINR === 0 ? '' : quarterly ? '/3 mo' : '/mo';
 
   const isCoarse =
     typeof window !== 'undefined' && typeof window.matchMedia === 'function'
@@ -123,8 +122,8 @@ export function PricingCard({
   // One-time button copy
   const oneTimeLabel =
     cardState === 'one_time' && isSameAsCurrent
-      ? `Extend for ₹${inr(plan.monthlyINR)} — adds 30 days`
-      : `Pay ₹${inr(plan.monthlyINR)} for 1 month`;
+      ? `Extend for ₹${inr(price)} — adds ${quarterly ? '90' : '30'} days`
+      : `Pay ₹${inr(price)} for ${quarterly ? '90' : '30'} days`;
 
   const borderClass = isCurrent
     ? 'border-2 border-[#D4FF00] bg-gradient-to-b from-[rgba(212,255,0,0.08)] to-transparent'
@@ -178,9 +177,9 @@ export function PricingCard({
           )}
         </div>
 
-        {plan.monthlyINR > 0 && annual && !isCurrent && (
+        {plan.monthlyINR > 0 && quarterly && !isCurrent && (
           <div className="mt-1.5 text-[12px] text-[#D4FF00]/90">
-            Save ₹{inr(savings)}/year
+            Save ₹{inr(savings)} versus monthly
           </div>
         )}
 

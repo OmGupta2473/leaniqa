@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { derivePurchasePlan, isPromoOnly } from './purchasePlan';
+import { derivePurchasePlan, isPromoOnly, planTypeForPurchase, oneTimeAmountForPurchase, isRecurringPaymentFallback } from './purchasePlan';
 
 describe('derivePurchasePlan', () => {
   it('overrides promo_active to free so paid plans remain buyable', () => {
@@ -30,5 +30,24 @@ describe('isPromoOnly', () => {
     expect(isPromoOnly('beta_active')).toBe(false);
     expect(isPromoOnly('promo_expired')).toBe(false);
     expect(isPromoOnly('')).toBe(false);
+  });
+
+  describe('Razorpay product matrix', () => {
+    it('maps monthly and quarterly subscriptions', () => {
+      expect(planTypeForPurchase('discipline', 'monthly')).toBe('discipline_monthly');
+      expect(planTypeForPurchase('premium', 'monthly')).toBe('premium_monthly');
+      expect(planTypeForPurchase('discipline', 'quarterly')).toBe('quarterly_399');
+      expect(planTypeForPurchase('premium', 'quarterly')).toBe('premium_quarterly_799');
+    });
+    it('maps one-time checkout amounts in paise', () => {
+      expect(oneTimeAmountForPurchase('discipline', 'monthly')).toBe(14900);
+      expect(oneTimeAmountForPurchase('premium', 'monthly')).toBe(29900);
+      expect(oneTimeAmountForPurchase('discipline', 'quarterly')).toBe(39900);
+      expect(oneTimeAmountForPurchase('premium', 'quarterly')).toBe(79900);
+    });
+    it('detects recurring-payment fallback errors', () => {
+      expect(isRecurringPaymentFallback(401, 'Unauthorized')).toBe(true);
+      expect(isRecurringPaymentFallback(400, 'recurring_payment_not_enabled')).toBe(true);
+    });
   });
 });

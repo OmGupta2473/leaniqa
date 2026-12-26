@@ -3,6 +3,6 @@ export async function routeSubscriptionWebhook<T>(
   gym: () => Promise<T>,
   personal: () => Promise<T>,
 ): Promise<T> {
-  if (notes?.kind === "gym") return await gym();
+  if (notes?.type === "gym" || notes?.kind === "gym") return await gym();
   return await personal();
 }

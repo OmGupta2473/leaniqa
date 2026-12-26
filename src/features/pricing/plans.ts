@@ -5,7 +5,7 @@ export interface PricingPlan {
   name: string;
   tagline: string;
   monthlyINR: number;
-  annualINR: number;
+  quarterlyINR: number;
   features: string[];
   badge?: string;
   highlight: boolean;
@@ -20,7 +20,7 @@ export const PRICING_PLANS: PricingPlan[] = [
     name: 'Free',
     tagline: 'For getting started',
     monthlyINR: 0,
-    annualINR: 0,
+    quarterlyINR: 0,
     features: [
       'Manual meal logging',
       '5 AI meal parses per day',
@@ -38,7 +38,7 @@ export const PRICING_PLANS: PricingPlan[] = [
     name: 'Discipline',
     tagline: 'For consistent trackers',
     monthlyINR: 149,
-    annualINR: 1199,
+    quarterlyINR: 399,
     features: [
       'Everything in Free, plus:',
       '12 AI meal parses per day',
@@ -59,7 +59,7 @@ export const PRICING_PLANS: PricingPlan[] = [
     name: 'Premium',
     tagline: 'For serious users',
     monthlyINR: 299,
-    annualINR: 2399,
+    quarterlyINR: 799,
     features: [
       'Everything in Discipline, plus:',
       '25 AI meal parses per day',
@@ -73,5 +73,3 @@ export const PRICING_PLANS: PricingPlan[] = [
     available: true,
   },
 ];
-
-export const ANNUAL_SAVING_PERCENT = 33;

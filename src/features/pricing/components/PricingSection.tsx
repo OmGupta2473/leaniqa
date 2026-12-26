@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ShieldCheck, XCircle, ChevronDown } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { cn } from '@/shared/utils/utils';
-import { PRICING_PLANS, ANNUAL_SAVING_PERCENT, type PricingPlan } from '../plans';
+import { PRICING_PLANS, type PricingPlan } from '../plans';
 import { PricingCard, type CardState } from './PricingCard';
 import { PromoAccessBanner } from './PromoAccessBanner';
 import { SubscriptionBreakdownCard } from './SubscriptionBreakdownCard';
@@ -54,7 +54,7 @@ function loadRazorpayScript(): Promise<void> {
 }
 
 export function PricingSection({ variant, title, subtitle }: PricingSectionProps) {
-  const [billing, setBilling] = useState<'monthly' | 'annual'>('monthly');
+  const [billing, setBilling] = useState<'monthly' | 'quarterly'>('monthly');
   const [loadingPlan, setLoadingPlan] = useState<'discipline' | 'premium' | null>(
     null,
   );
@@ -108,10 +108,10 @@ export function PricingSection({ variant, title, subtitle }: PricingSectionProps
     if (loadingPlan) return;
     setLoadingPlan(plan.id);
 
-    const { subscriptionId, keyId, error, status } =
+    const { subscriptionId, keyId, fallbackOrderId, fallbackAmount, error, status } =
       await subscriptionService.startCheckout(plan.id, billing);
 
-    if (error || !subscriptionId || !keyId) {
+    if (error || (!subscriptionId && !fallbackOrderId) || !keyId) {
       setLoadingPlan(null);
       toast({ type: 'error', message: checkoutErrorMessage(status, error) });
       if (status === 401) {
@@ -137,14 +137,52 @@ export function PricingSection({ variant, title, subtitle }: PricingSectionProps
       Razorpay: new (options: unknown) => { open: () => void };
     }).Razorpay;
 
+    if (fallbackOrderId && fallbackAmount) {
+      const rzp = new RzpCtor({
+        key: keyId,
+        order_id: fallbackOrderId,
+        amount: fallbackAmount,
+        currency: 'INR',
+        name: 'LeanIQA',
+        description: `${plan.name} — one-time access`,
+        theme: { color: '#D4FF00' },
+        handler: async (response: {
+          razorpay_order_id: string;
+          razorpay_payment_id: string;
+          razorpay_signature: string;
+        }) => {
+          await subscriptionService.verifyPayment({
+            type: 'order',
+            paymentId: response.razorpay_payment_id,
+            orderId: response.razorpay_order_id,
+            signature: response.razorpay_signature,
+          });
+          window.location.href = `/subscription/success?plan=${plan.id}`;
+        },
+        modal: { ondismiss: () => setLoadingPlan(null) },
+      });
+      rzp.open();
+      return;
+    }
+
     const rzp = new RzpCtor({
       key: keyId,
-      subscription_id: subscriptionId,
+      subscription_id: subscriptionId!,
       name: 'LeanIQA',
       description:
         plan.id === 'premium' ? 'Premium subscription' : 'Discipline subscription',
       theme: { color: '#D4FF00' },
-      handler: () => {
+      handler: async (response: {
+        razorpay_payment_id: string;
+        razorpay_subscription_id: string;
+        razorpay_signature: string;
+      }) => {
+        await subscriptionService.verifyPayment({
+          type: 'subscription',
+          paymentId: response.razorpay_payment_id,
+          subscriptionId: response.razorpay_subscription_id,
+          signature: response.razorpay_signature,
+        });
         window.location.href = `/subscription/success?plan=${plan.id}`;
       },
       modal: {
@@ -163,7 +201,7 @@ export function PricingSection({ variant, title, subtitle }: PricingSectionProps
     setLoadingOneTime(plan.id);
 
     const { orderId, amount, keyId, error, status } =
-      await subscriptionService.startOneTimeCheckout(plan.id);
+      await subscriptionService.startOneTimeCheckout(plan.id, billing);
 
     if (error || !orderId || !keyId || amount == null) {
       setLoadingOneTime(null);
@@ -202,7 +240,17 @@ export function PricingSection({ variant, title, subtitle }: PricingSectionProps
           ? 'Premium — 1 month'
           : 'Discipline — 1 month',
       theme: { color: '#D4FF00' },
-      handler: () => {
+      handler: async (response: {
+        razorpay_order_id: string;
+        razorpay_payment_id: string;
+        razorpay_signature: string;
+      }) => {
+        await subscriptionService.verifyPayment({
+          type: 'order',
+          paymentId: response.razorpay_payment_id,
+          orderId: response.razorpay_order_id,
+          signature: response.razorpay_signature,
+        });
         window.location.href = `/subscription/success?plan=${plan.id}`;
       },
       modal: {
@@ -251,25 +299,15 @@ export function PricingSection({ variant, title, subtitle }: PricingSectionProps
               Monthly
             </button>
             <button
-              onClick={() => setBilling('annual')}
+              onClick={() => setBilling('quarterly')}
               className={cn(
                 'px-[clamp(1rem,3vw,1.5rem)] py-2 rounded-full text-sm font-medium transition-colors flex items-center',
-                billing === 'annual'
+                billing === 'quarterly'
                   ? 'bg-white text-black'
                   : 'text-zinc-400 hover:text-white',
               )}
             >
-              Annual
-              <span
-                className={cn(
-                  'ml-2 text-[10px] font-bold px-1.5 py-0.5 rounded-full',
-                  billing === 'annual'
-                    ? 'bg-[#D4FF00] text-black'
-                    : 'bg-zinc-800 text-zinc-400',
-                )}
-              >
-                −{ANNUAL_SAVING_PERCENT}%
-              </span>
+              Quarterly
             </button>
           </div>
         </div>
@@ -328,8 +366,8 @@ const FAQ_ITEMS = [
     a: 'Yes. Cancel from your profile. Your access continues until the end of the billing period.',
   },
   {
-    q: 'Is the annual plan really cheaper?',
-    a: `Yes — about ${ANNUAL_SAVING_PERCENT}% off compared to paying monthly.`,
+    q: 'How does quarterly billing work?',
+    a: 'Quarterly plans bill automatically every 90 days with Razorpay autopay.',
   },
 ];
 

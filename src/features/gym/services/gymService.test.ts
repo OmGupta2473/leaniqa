@@ -1,5 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { gymErrorCode } from './gymService';
+import { gymErrorCode, buildGymPaymentRequest } from './gymService';
+
+describe('Gym payment request building', () => {
+  it('uses gym_id for existing gyms', () => {
+    expect(buildGymPaymentRequest('gym-123', 'ignored')).toEqual({ gym_id: 'gym-123' });
+  });
+  it('trims the name and sends name for new-gym checkout', () => {
+    expect(buildGymPaymentRequest(undefined, '  Unique Gym 342  ')).toEqual({ name: 'Unique Gym 342' });
+  });
+});
 
 describe('gym service error mapping', () => {
   it.each([

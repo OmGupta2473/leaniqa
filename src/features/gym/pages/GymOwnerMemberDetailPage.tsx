@@ -3,24 +3,29 @@ import { useNavigate, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { useAuthSession } from '@/router/useAuthSession';
 import { motion, MotionConfig, AnimatePresence } from 'motion/react';
-import {
-  AlertTriangle,
-  ChevronLeft,
-  Lock,
-} from 'lucide-react';
+import { AlertTriangle, ChevronLeft, Lock } from 'lucide-react';
 import { gymOwnerService, type GymMember } from '../services/gymOwnerService';
 import { StatusPill } from '../components/console/StatusPill';
 import { useNetworkConnectivity } from '@/shared/hooks/useNetworkConnectivity';
 import { haptics } from '@/shared/utils/haptics';
-import {
-  springTap,
-  transitionFadeSlide,
-} from '@/features/reports/components/motion';
+import { transitionFadeSlide } from '@/features/reports/components/motion';
 import { MemberMealsView } from './member/MemberMealsView';
 import { MemberWeeklyView } from './member/MemberWeeklyView';
+import {
+  SectionCard,
+  SegmentedTabs,
+  Skeleton,
+  SkeletonRows,
+  type SegmentedTabItem,
+} from '../components/ui';
 import '../styles/gymOwner.css';
 
 type Tab = 'meals' | 'reports';
+
+const TAB_ITEMS: SegmentedTabItem<Tab>[] = [
+  { id: 'meals', label: 'Meals' },
+  { id: 'reports', label: 'Reports' },
+];
 
 export function GymOwnerMemberDetailPage() {
   const navigate = useNavigate();
@@ -50,19 +55,18 @@ export function GymOwnerMemberDetailPage() {
     memberResult?.ok && memberResult.data ? memberResult.data : null;
   const hasAccess = member?.hasMealAccess === true;
 
-  // ── Loading ─────────────────────────────────────────────────────────
-if (!gymId || !memberId) {
-  return (
-    <PageShell onBack={() => navigate('/gym')}>
-      <ErrorBlock
-        title="Invalid link"
-        body="This member link is missing an ID."
-        onRetry={() => navigate('/gym')}
-        retryLabel="Back to gym"
-      />
-    </PageShell>
-  );
-}
+  if (!gymId || !memberId) {
+    return (
+      <PageShell onBack={() => navigate('/gym')}>
+        <ErrorBlock
+          title="Invalid link"
+          body="This member link is missing an ID."
+          onRetry={() => navigate('/gym')}
+          retryLabel="Back to gym"
+        />
+      </PageShell>
+    );
+  }
 
   if (detailQuery.isLoading) {
     return <DetailSkeleton onBack={() => navigate(`/gym?gym=${gymId}`)} />;
@@ -107,7 +111,7 @@ if (!gymId || !memberId) {
   return (
     <MotionConfig reducedMotion="user">
       <PageShell onBack={() => navigate(`/gym?gym=${gymId}`)}>
-        <div>
+        <header>
           <h1 className="gym-title">{displayName}</h1>
           <div className="gym-row-pills mt-2">
             <StatusPill membershipUntil={member.membershipUntil} />
@@ -125,21 +129,22 @@ if (!gymId || !memberId) {
             {' · '}
             Joined {formatDate(member.redeemedAt)}
           </p>
-        </div>
+        </header>
 
-        {/* ── Locked state (hasMealAccess=false) ──────────────────────── */}
         {!hasAccess ? (
           <LockedState member={member} />
         ) : (
           <>
-            <div className="gym-segmented" role="tablist" aria-label="Member data">
-              <TabButton tab="meals" active={tab === 'meals'} onSelect={setTab}>
-                Meals
-              </TabButton>
-              <TabButton tab="reports" active={tab === 'reports'} onSelect={setTab}>
-                Reports
-              </TabButton>
-            </div>
+            <SegmentedTabs
+              tabs={TAB_ITEMS}
+              active={tab}
+              onChange={(next) => {
+                haptics.tap();
+                setTab(next);
+              }}
+              ariaLabel="Member data"
+              layoutId="gym-member-detail-tab-pill"
+            />
 
             <AnimatePresence mode="wait">
               {tab === 'meals' ? (
@@ -176,42 +181,7 @@ if (!gymId || !memberId) {
   );
 }
 
-// ── Tabs ──────────────────────────────────────────────────────────────────
-
-function TabButton({
-  tab,
-  active,
-  onSelect,
-  children,
-}: {
-  tab: Tab;
-  active: boolean;
-  onSelect: (t: Tab) => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      role="tab"
-      aria-selected={active}
-      onClick={() => {
-        haptics.tap();
-        onSelect(tab);
-      }}
-    >
-      {active && (
-        <motion.span
-          layoutId="gym-tab-pill"
-          className="gym-segmented-pill"
-          transition={springTap}
-        />
-      )}
-      <span className="gym-segmented-label">{children}</span>
-    </button>
-  );
-}
-
-// ── Locked state ──────────────────────────────────────────────────────────
+/* ── Locked state ────────────────────────────────────────────────────────── */
 
 function LockedState({ member }: { member: GymMember }) {
   const reason =
@@ -238,25 +208,27 @@ function LockedState({ member }: { member: GymMember }) {
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={transitionFadeSlide}
-      className="gym-glass"
     >
-      <div className="gym-locked">
-        <div className="gym-locked-icon">
-          <Lock size={20} />
+      <SectionCard>
+        <div className="gym-locked">
+          <div className="gym-locked-icon">
+            <Lock size={20} />
+          </div>
+          <div className="gym-empty-title">{title}</div>
+          <div className="gym-empty-body">{body}</div>
+          {reason === 'no_consent' && (
+            <p className="gym-caption">
+              Ask them to open Profile → Gym membership → Gym sharing and turn
+              it on.
+            </p>
+          )}
         </div>
-        <div className="gym-empty-title">{title}</div>
-        <div className="gym-empty-body">{body}</div>
-        {reason === 'no_consent' && (
-          <p className="gym-caption">
-            Ask them to open Profile → Gym membership → Gym sharing and turn it on.
-          </p>
-        )}
-      </div>
+      </SectionCard>
     </motion.div>
   );
 }
 
-// ── Small blocks ──────────────────────────────────────────────────────────
+/* ── Shell + error / skeleton blocks ─────────────────────────────────────── */
 
 function PageShell({
   children,
@@ -266,23 +238,23 @@ function PageShell({
   onBack: () => void;
 }) {
   return (
-    <div className="page-enter px-4 pt-4 pb-6 min-h-[100dvh] bg-[#080809]">
+    <main className="gym-page page-enter min-h-[100dvh] px-4 pb-28 pt-6">
       <div className="mx-auto w-full max-w-[640px] gym-stack">
-        <div className="flex items-center justify-between">
+        <div className="gym-console-sticky-top-row">
           <button
             type="button"
             onClick={onBack}
             aria-label="Back to gym"
-            className="gym-copy-btn"
+            className="gym-back-icon"
           >
             <ChevronLeft size={18} />
           </button>
           <div className="gym-label">Member</div>
-          <div className="w-11" aria-hidden="true" />
+          <span className="gym-back-icon" aria-hidden="true" />
         </div>
         {children}
       </div>
-    </div>
+    </main>
   );
 }
 
@@ -298,34 +270,22 @@ function ErrorBlock({
   retryLabel?: string;
 }) {
   return (
-    <div className="gym-glass">
+    <SectionCard>
       <div className="gym-error">
         <div className="gym-error-icon">
           <AlertTriangle size={18} />
         </div>
         <div className="gym-empty-title">{title}</div>
         <div className="gym-empty-body">{body}</div>
-        <button type="button" onClick={onRetry} className="gym-secondary-btn mt-1">
+        <button
+          type="button"
+          onClick={onRetry}
+          className="gym-secondary-btn mt-1"
+        >
           {retryLabel}
         </button>
       </div>
-    </div>
-  );
-}
-
-function TabSkeleton() {
-  return (
-    <div className="gym-glass" aria-busy="true">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="gym-row" aria-hidden="true">
-          <div className="gym-row-main">
-            <div className="gym-skeleton" style={{ height: 16, width: '70%' }} />
-            <div className="gym-skeleton mt-1" style={{ height: 12, width: '50%' }} />
-            <div className="gym-skeleton mt-1" style={{ height: 12, width: '40%' }} />
-          </div>
-        </div>
-      ))}
-    </div>
+    </SectionCard>
   );
 }
 
@@ -334,20 +294,26 @@ function DetailSkeleton({ onBack }: { onBack: () => void }) {
     <MotionConfig reducedMotion="user">
       <PageShell onBack={onBack}>
         <div>
-          <div className="gym-skeleton" style={{ width: 120, height: 28, borderRadius: 6 }} />
-          <div className="gym-skeleton mt-2" style={{ width: 220, height: 14 }} />
+          <Skeleton width={120} height={28} radius={6} />
+          <div style={{ marginTop: 8 }}>
+            <Skeleton width={220} height={14} />
+          </div>
         </div>
-        <div className="gym-skeleton" style={{ height: 44, borderRadius: 9999 }} />
-        <TabSkeleton />
+        <Skeleton height={44} radius={9999} />
+        <SkeletonRows count={3} />
       </PageShell>
     </MotionConfig>
   );
 }
 
-// ── Helpers ───────────────────────────────────────────────────────────────
+/* ── Helpers ─────────────────────────────────────────────────────────────── */
 
 function formatDate(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+  return d.toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
 }

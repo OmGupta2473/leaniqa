@@ -1,6 +1,7 @@
 import { supabase } from '@/shared/utils/supabase';
 import { authService } from '@/features/auth/services/authService';
 import { normalizePlan, type PlanId } from '../entitlements';
+import { isRecurringPaymentFallback, oneTimeAmountForPurchase, planTypeForPurchase } from '../utils/purchasePlan';
 
 /**
  * Derived from resolve_user_access().reason — the SINGLE source of truth for
@@ -22,7 +23,7 @@ export interface SubscriptionStatus {
   plan: PlanId;
   status: string;
   currentPeriodEnd: string | null;
-  billingCycle: 'monthly' | 'annual' | null;
+  billingCycle: 'monthly' | 'quarterly' | null;
   razorpaySubscriptionId: string | null;
   accessType: 'subscription' | 'one_time';
   hasAccess: boolean;
@@ -49,6 +50,8 @@ export interface CheckoutResult {
   subscriptionId: string | null;
   keyId: string | null;
   shortUrl: string | null;
+  fallbackOrderId: string | null;
+  fallbackAmount: number | null;
   error: string | null;
   /** HTTP status from the edge function, or 0 for network/unknown errors. */
   status: number;
@@ -165,9 +168,9 @@ export const subscriptionService = {
           ? (raw.current_period_end as string)
           : null;
 
-      const billingCycle: 'monthly' | 'annual' | null =
-        raw?.billing_cycle === 'monthly' || raw?.billing_cycle === 'annual'
-          ? (raw.billing_cycle as 'monthly' | 'annual')
+      const billingCycle: 'monthly' | 'quarterly' | null =
+        raw?.billing_cycle === 'monthly' || raw?.billing_cycle === 'quarterly'
+          ? (raw.billing_cycle as 'monthly' | 'quarterly')
           : null;
 
       const razorpaySubscriptionId =
@@ -250,22 +253,42 @@ export const subscriptionService = {
 
   async startCheckout(
     plan: 'discipline' | 'premium',
-    billingCycle: 'monthly' | 'annual',
+    billingCycle: 'monthly' | 'quarterly',
   ): Promise<CheckoutResult> {
     try {
+      const planType = planTypeForPurchase(plan, billingCycle);
       const { data, error } = await supabase.functions.invoke(
         'create-razorpay-subscription',
-        { body: { plan, billingCycle } },
+        { body: { plan_type: planType } },
       );
       if (error) {
         const { status, message } = await extractFunctionError(error);
-        return { subscriptionId: null, keyId: null, shortUrl: null, error: message, status };
+        if (isRecurringPaymentFallback(status, message)) {
+          const amount = oneTimeAmountForPurchase(plan, billingCycle);
+          const fallback = await supabase.functions.invoke('create-razorpay-order', {
+            body: { amount, fallback: true },
+          });
+          if (!fallback.error && fallback.data?.order_id) {
+            return {
+              subscriptionId: null,
+              keyId: typeof fallback.data.razorpay_key_id === 'string' ? fallback.data.razorpay_key_id : null,
+              shortUrl: null,
+              fallbackOrderId: fallback.data.order_id,
+              fallbackAmount: typeof fallback.data.amount === 'number' ? fallback.data.amount : amount,
+              error: null,
+              status: 200,
+            };
+          }
+        }
+        return { subscriptionId: null, keyId: null, shortUrl: null, fallbackOrderId: null, fallbackAmount: null, error: message, status };
       }
       if (!data || typeof data.subscription_id !== 'string') {
         return {
           subscriptionId: null,
           keyId: null,
           shortUrl: null,
+          fallbackOrderId: null,
+          fallbackAmount: null,
           error: 'No subscription returned',
           status: 0,
         };
@@ -274,22 +297,26 @@ export const subscriptionService = {
         subscriptionId: data.subscription_id,
         keyId: typeof data.razorpay_key_id === 'string' ? data.razorpay_key_id : null,
         shortUrl: typeof data.short_url === 'string' ? data.short_url : null,
+        fallbackOrderId: null,
+        fallbackAmount: null,
         error: null,
         status: 200,
       };
     } catch (err) {
       const { status, message } = await extractFunctionError(err);
-      return { subscriptionId: null, keyId: null, shortUrl: null, error: message, status };
+      return { subscriptionId: null, keyId: null, shortUrl: null, fallbackOrderId: null, fallbackAmount: null, error: message, status };
     }
   },
 
   async startOneTimeCheckout(
     plan: 'discipline' | 'premium',
+    billingCycle: 'monthly' | 'quarterly' = 'monthly',
   ): Promise<OneTimeCheckoutResult> {
     try {
+      const amount = oneTimeAmountForPurchase(plan, billingCycle);
       const { data, error } = await supabase.functions.invoke(
         'create-razorpay-order',
-        { body: { plan } },
+        { body: { amount } },
       );
       if (error) {
         const { status, message } = await extractFunctionError(error);
@@ -309,6 +336,26 @@ export const subscriptionService = {
       const { status, message } = await extractFunctionError(err);
       return { orderId: null, amount: null, keyId: null, error: message, status };
     }
+  },
+
+  async verifyPayment(input: {
+    type: 'subscription' | 'order';
+    paymentId: string;
+    subscriptionId?: string;
+    orderId?: string;
+    signature: string;
+  }): Promise<{ ok: boolean; error: string | null }> {
+    const { data, error } = await supabase.functions.invoke('verify-razorpay-payment', {
+      body: {
+        type: input.type,
+        payment_id: input.paymentId,
+        subscription_id: input.subscriptionId,
+        order_id: input.orderId,
+        signature: input.signature,
+      },
+    });
+    if (error) return { ok: false, error: error.message ?? 'Payment verification failed' };
+    return { ok: data?.ok === true, error: data?.ok === true ? null : 'Payment verification failed' };
   },
 
   async cancelAutoRenewal(): Promise<CancelResult> {

@@ -11,7 +11,11 @@ import {
   Utensils,
   Lock,
 } from 'lucide-react';
-import { gymOwnerService, type GymMember, type MemberActivityRow } from '../../services/gymOwnerService';
+import {
+  gymOwnerService,
+  type GymMember,
+  type MemberActivityRow,
+} from '../../services/gymOwnerService';
 import { MealSlotRow, formatMacro } from '@/features/nutrition/components/MealSlotRow';
 import {
   getKolkataDateString,
@@ -20,7 +24,7 @@ import {
 } from '@/shared/utils/timezone';
 import { haptics } from '@/shared/utils/haptics';
 import { useNetworkConnectivity } from '@/shared/hooks/useNetworkConnectivity';
-import { cn } from '@/shared/utils/utils';
+import { EmptyState, SkeletonRows, StatCard } from '../../components/ui';
 import '../../styles/gymOwner.css';
 
 interface MemberMealsViewProps {
@@ -59,7 +63,7 @@ export function MemberMealsView({ gymId, member }: MemberMealsViewProps) {
         dayBounds.untilIso,
       ),
     staleTime: 0,
-    refetchOnWindowFocus: true, // FIX #4
+    refetchOnWindowFocus: true,
   });
   const result = query.data;
   const rows: MemberActivityRow[] = result?.ok ? result.data ?? [] : [];
@@ -73,27 +77,27 @@ export function MemberMealsView({ gymId, member }: MemberMealsViewProps) {
     };
     for (const row of rows) {
       const slot = (row.mealSlot ?? '').toLowerCase();
-      const bucket = ['breakfast', 'lunch', 'dinner'].includes(slot) ? slot : 'snack';
+      const bucket = ['breakfast', 'lunch', 'dinner'].includes(slot)
+        ? slot
+        : 'snack';
       grouped[bucket].push(row);
     }
     return grouped;
   }, [rows]);
 
-  // Targets come from the RPC payload (first row).
-  // If a day is empty, we cannot render the summary card (no targets returned),
-  // but the member's /meals page falls back to profile targets. We fall back
-  // to 0 here to keep the summary hidden when empty, matching the "no data" state.
   const firstRow = rows[0];
   const targetKcal = firstRow?.targetKcal ?? 0;
   const targetProtein = firstRow?.proteinTarget ?? 0;
   const targetCarbs = firstRow?.carbsTarget ?? 0;
   const targetFat = firstRow?.fatTarget ?? 0;
 
-  const hasTargets = targetKcal > 0; // FIX #1 condition
+  const hasTargets = targetKcal > 0;
 
   const eatenKcal = Math.round(rows.reduce((s, r) => s + r.calories, 0));
-  const eatenProtein = Math.round(rows.reduce((s, r) => s + r.protein, 0) * 10) / 10;
-  const eatenCarbs = Math.round(rows.reduce((s, r) => s + r.carbs, 0) * 10) / 10;
+  const eatenProtein =
+    Math.round(rows.reduce((s, r) => s + r.protein, 0) * 10) / 10;
+  const eatenCarbs =
+    Math.round(rows.reduce((s, r) => s + r.carbs, 0) * 10) / 10;
   const eatenFat = Math.round(rows.reduce((s, r) => s + r.fat, 0) * 10) / 10;
 
   const remainingKcal = targetKcal - eatenKcal;
@@ -116,46 +120,35 @@ export function MemberMealsView({ gymId, member }: MemberMealsViewProps) {
   };
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* Header: Meal Log + Date Nav */}
-      <div className="flex items-center justify-between mb-2">
-        <div className="flex flex-col">
-          <h2 className="text-[28px] font-semibold text-white tracking-tight">Meal Log</h2>
-          <div className="text-[14px] font-medium text-[rgba(235,235,245,0.5)] mt-0.5">
-            {formatDateLabel(selectedDate)}
-          </div>
-        </div>
-        <div className="flex items-center gap-3">
+    <div className="gym-stack">
+      <header className="gym-meals-header">
+        <h2 className="gym-title">Meal Log</h2>
+        <div className="gym-date-nav" role="group" aria-label="Select day">
           <button
             type="button"
             onClick={handlePrevDay}
-            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full bg-[rgba(255,255,255,0.05)] hover:bg-[rgba(255,255,255,0.1)] cursor-pointer active:scale-95 transition-all duration-200"
+            className="gym-date-nav-btn"
             aria-label="Previous Day"
           >
-            <ChevronLeft size={18} className="text-white" />
+            <ChevronLeft size={18} />
           </button>
-          <span className="text-[15px] font-semibold text-white min-w-[85px] text-center tracking-tight">
+          <span className="gym-date-nav-label">
             {formatDateLabel(selectedDate)}
           </span>
           <button
             type="button"
             onClick={handleNextDay}
             disabled={isToday}
-            className={cn(
-              'min-w-[44px] min-h-[44px] flex items-center justify-center rounded-full transition-all duration-200',
-              isToday
-                ? 'opacity-30 cursor-not-allowed'
-                : 'bg-[rgba(255,255,255,0.05)] hover:bg-[rgba(255,255,255,0.1)] cursor-pointer active:scale-95',
-            )}
+            className="gym-date-nav-btn"
             aria-label="Next Day"
           >
-            <ChevronRight size={18} className="text-white" />
+            <ChevronRight size={18} />
           </button>
         </div>
-      </div>
+      </header>
 
       {query.isLoading ? (
-        <LoadingSkeleton />
+        <SkeletonRows count={3} />
       ) : query.error ? (
         <ErrorBlock
           title="Couldn't load meals"
@@ -172,143 +165,90 @@ export function MemberMealsView({ gymId, member }: MemberMealsViewProps) {
             onRetry={() => query.refetch()}
           />
         )
-) : (
+      ) : (
         <>
           {rows.length > 0 && (
-            <div className="mb-2 rounded-[24px] bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)] p-5 shadow-sm backdrop-blur-xl relative overflow-hidden">
-              <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-5">
-                <div className="text-[12px] font-semibold uppercase tracking-widest text-[rgba(235,235,245,0.5)]">
-                  Daily Summary
-                </div>
-                {hasTargets && (
-                  <div className="flex items-center gap-3 flex-wrap">
-                    <div className="flex items-center gap-3 flex-wrap">
-                      <div
-                        className="text-[16px] font-bold"
-                        style={{
-                          color:
-                            remainingKcal > 0
-                              ? remainingKcal / targetKcal > 0.2
-                                ? '#D4FF00'
-                                : remainingKcal / targetKcal > 0.05
-                                ? '#FFB347'
-                                : '#FF4D1C'
-                              : '#FF4D1C',
-                        }}
-                      >
-                        {remainingKcal > 0
-                          ? `${formatMacro(remainingKcal)} kcal`
-                          : `Over budget by ${formatMacro(Math.abs(remainingKcal))} kcal`}
-                      </div>
-                      {remainingProtein <= 0 ? (
-                        <span className="text-[13px] text-[rgba(255,255,255,0.4)]">
-                          Protein target met
-                        </span>
-                      ) : (
-                        <span className="text-[13px] text-[rgba(255,255,255,0.6)]">
-                          {formatMacro(remainingProtein)}g protein left today
-                        </span>
-                      )}
-                    </div>
-                  </div>
-                )}
-                {!hasTargets && (
-                  <div className="text-[13px] font-medium text-[rgba(255,255,255,0.5)]">
-                    No targets set
-                  </div>
-                )}
-              </div>
+            <section className="gym-glass gym-stack">
+              <div className="gym-label">Daily Summary</div>
 
               {hasTargets ? (
+                <RemainingStatus
+                  remainingKcal={remainingKcal}
+                  targetKcal={targetKcal}
+                  remainingProtein={remainingProtein}
+                />
+              ) : (
+                <p className="gym-caption">No targets set</p>
+              )}
+
+              {hasTargets && (
                 <>
-                  {/* Calories bar */}
-                  <div className="mb-4">
-                    <div className="flex justify-between mb-1.5 items-end">
-                      <span className="text-[13px] font-medium text-[rgba(235,235,245,0.5)]">Calories</span>
-                      <span className="text-[14px] font-bold text-white tracking-tight">
-                        {eatenKcal}{' '}
-                        <span className="text-[11px] font-medium text-[rgba(255,255,255,0.5)] uppercase tracking-wider">
-                          / {targetKcal}
-                        </span>
-                      </span>
-                    </div>
-                    <div className="h-2 bg-[rgba(255,255,255,0.05)] rounded-full overflow-hidden shadow-inner">
-                      <div
-                        className="h-full w-full rounded-full origin-left transition-transform duration-1000 ease-out will-change-transform"
-                        style={{
-                          transform: `translateX(-${100 - calPct * 100}%)`,
-                          background: eatenKcal > targetKcal ? '#FF4D1C' : '#D4FF00',
-                        }}
-                      />
-                    </div>
-                  </div>
-
-                  {/* Protein bar */}
-                  <div>
-                    <div className="flex justify-between mb-1.5 items-end">
-                      <span className="text-[13px] font-medium text-[rgba(235,235,245,0.5)]">Protein</span>
-                      <span className="text-[14px] font-bold text-white tracking-tight">
-                        {eatenProtein}g{' '}
-                        <span className="text-[11px] font-medium text-[rgba(255,255,255,0.5)] uppercase tracking-wider">
-                          / {targetProtein}g
-                        </span>
-                      </span>
-                    </div>
-                    <div className="h-2 bg-[rgba(255,255,255,0.05)] rounded-full overflow-hidden shadow-inner">
-                      <div
-                        className="h-full w-full rounded-full bg-[#378ADD] origin-left transition-transform duration-1000 ease-out will-change-transform"
-                        style={{ transform: `translateX(-${100 - proPct * 100}%)` }}
-                      />
-                    </div>
-                  </div>
+                  <ProgressBar
+                    label="Calories"
+                    value={eatenKcal}
+                    target={targetKcal}
+                    color={
+                      eatenKcal > targetKcal ? '#FF4D1C' : '#D4FF00'
+                    }
+                    percent={calPct}
+                  />
+                  <ProgressBar
+                    label="Protein"
+                    value={eatenProtein}
+                    target={targetProtein}
+                    color="#378ADD"
+                    unit="g"
+                    percent={proPct}
+                  />
                 </>
-              ) : null}
+              )}
 
-              {/* Macros row */}
-              <div className={cn("grid grid-cols-4 gap-2", hasTargets ? "mt-5 pt-4 border-t border-[rgba(255,255,255,0.06)]" : "mt-2")}>
-                {[
-                  { label: 'Kcal', val: eatenKcal, target: targetKcal, unit: '', color: '#FF4D1C' },
-                  { label: 'Protein', val: eatenProtein, target: targetProtein, unit: 'g', color: '#378ADD' },
-                  { label: 'Fat', val: eatenFat, target: targetFat, unit: 'g', color: 'white' },
-                  { label: 'Carbs', val: eatenCarbs, target: targetCarbs, unit: 'g', color: 'white' },
-                ].map((item) => (
-                  <div key={item.label} className="text-center flex flex-col items-center">
-                    <div className="text-[16px] font-bold tracking-tight" style={{ color: item.color }}>
-                      {formatMacro(item.val)}
-                      <span className="text-[12px]">{item.unit}</span>
-                    </div>
-                    <div className="text-[10px] text-[rgba(235,235,245,0.5)] uppercase tracking-widest mt-0.5 font-medium">
-                      {item.label}
-                    </div>
-                  </div>
-                ))}
+              <div className="gym-stat-grid">
+                <StatCard
+                  label="Kcal"
+                  value={
+                    <span style={{ color: '#FF4D1C' }}>
+                      {formatMacro(eatenKcal)}
+                    </span>
+                  }
+                />
+                <StatCard
+                  label="Protein"
+                  value={
+                    <span style={{ color: '#378ADD' }}>
+                      {formatMacro(eatenProtein)}
+                    </span>
+                  }
+                />
+                <StatCard
+                  label="Fat"
+                  value={`${formatMacro(eatenFat)}g`}
+                />
+                <StatCard
+                  label="Carbs"
+                  value={`${formatMacro(eatenCarbs)}g`}
+                />
               </div>
-            </div>
+            </section>
           )}
 
-          {/* Meal Slots */}
           <div>
-            <div className="flex items-center justify-between mb-3 px-1">
-              <div className="text-[12px] font-semibold uppercase tracking-widest text-[rgba(235,235,245,0.5)]">
-                Meal Log
-              </div>
+            <div
+              className="gym-label"
+              style={{ padding: '0 4px', marginBottom: 12 }}
+            >
+              Meal Log
             </div>
 
-            {rows.length === 0 && (
-              <div className="gym-glass mb-4">
-                <div className="gym-empty">
-                  <div className="gym-empty-icon">
-                    <Utensils size={18} />
-                  </div>
-                  <div className="gym-empty-title">No meals logged on this day</div>
-                  <div className="gym-empty-body">
-                    Navigate to another day to see {member.name ?? 'this member'}'s meals.
-                  </div>
-                </div>
-              </div>
-            )}
-
-            {rows.length > 0 &&
+            {rows.length === 0 ? (
+              <EmptyState
+                icon={<Utensils size={20} />}
+                title="No meals logged on this day"
+                body={`Navigate to another day to see ${
+                  member.name ?? 'this member'
+                }'s meals.`}
+              />
+            ) : (
               SLOTS.map((slot) => (
                 <MealSlotRow
                   key={slot.id}
@@ -329,7 +269,8 @@ export function MemberMealsView({ gymId, member }: MemberMealsViewProps) {
                   }))}
                   readOnly
                 />
-              ))}
+              ))
+            )}
           </div>
         </>
       )}
@@ -337,7 +278,82 @@ export function MemberMealsView({ gymId, member }: MemberMealsViewProps) {
   );
 }
 
-// ── Helper components ─────────────────────────────────────────────────────
+/* ── Helper components ──────────────────────────────────────────────────── */
+
+function RemainingStatus({
+  remainingKcal,
+  targetKcal,
+  remainingProtein,
+}: {
+  remainingKcal: number;
+  targetKcal: number;
+  remainingProtein: number;
+}) {
+  const color =
+    remainingKcal > 0
+      ? remainingKcal / targetKcal > 0.2
+        ? '#D4FF00'
+        : remainingKcal / targetKcal > 0.05
+        ? '#FFB347'
+        : '#FF4D1C'
+      : '#FF4D1C';
+
+  return (
+    <div className="gym-meals-status">
+      <span className="gym-meals-status-main" style={{ color }}>
+        {remainingKcal > 0
+          ? `${formatMacro(remainingKcal)} kcal`
+          : `Over budget by ${formatMacro(Math.abs(remainingKcal))} kcal`}
+      </span>
+      {remainingProtein <= 0 ? (
+        <span className="gym-caption">Protein target met</span>
+      ) : (
+        <span className="gym-caption">
+          {formatMacro(remainingProtein)}g protein left today
+        </span>
+      )}
+    </div>
+  );
+}
+
+function ProgressBar({
+  label,
+  value,
+  target,
+  color,
+  unit = '',
+  percent,
+}: {
+  label: string;
+  value: number;
+  target: number;
+  color: string;
+  unit?: string;
+  percent: number;
+}) {
+  return (
+    <div className="gym-meals-progress">
+      <div className="gym-meals-progress-head">
+        <span className="gym-caption">{label}</span>
+        <span className="gym-meals-progress-value">
+          {formatMacro(value)}
+          {unit}
+          <span className="gym-meals-progress-target">
+            {' '}
+            / {formatMacro(target)}
+            {unit}
+          </span>
+        </span>
+      </div>
+      <div className="gym-meter" aria-hidden="true">
+        <div
+          className="gym-meter-fill"
+          style={{ width: `${percent * 100}%`, background: color }}
+        />
+      </div>
+    </div>
+  );
+}
 
 function ErrorBlock({
   title,
@@ -356,7 +372,11 @@ function ErrorBlock({
         </div>
         <div className="gym-empty-title">{title}</div>
         <div className="gym-empty-body">{body}</div>
-        <button type="button" onClick={onRetry} className="gym-secondary-btn mt-1">
+        <button
+          type="button"
+          onClick={onRetry}
+          className="gym-secondary-btn mt-1"
+        >
           Try again
         </button>
       </div>
@@ -382,22 +402,7 @@ function RevokedBlock({ memberName }: { memberName: string | null }) {
   );
 }
 
-function LoadingSkeleton() {
-  return (
-    <div className="gym-glass" aria-busy="true">
-      {[0, 1, 2].map((i) => (
-        <div key={i} className="gym-row" aria-hidden="true">
-          <div className="gym-row-main">
-            <div className="gym-skeleton" style={{ height: 16, width: '70%' }} />
-            <div className="gym-skeleton mt-1" style={{ height: 12, width: '50%' }} />
-          </div>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// ── Helpers ───────────────────────────────────────────────────────────────
+/* ── Helpers ─────────────────────────────────────────────────────────────── */
 
 function formatDateLabel(dateStr: string): string {
   const today = getKolkataDateString();

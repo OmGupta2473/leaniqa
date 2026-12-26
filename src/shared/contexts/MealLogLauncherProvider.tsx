@@ -400,13 +400,21 @@ export function MealLogLauncherProvider({ children }: { children: ReactNode }) {
     setSheetOpen(true);
   }, []);
 
-  const handleSheetOption = useCallback((intent: LogIntent) => {
-    // Sheet already closed itself and waited 250ms before calling this.
-    if (intent === 'chat') setChatOpen(true);
-    else if (intent === 'barcode') setBarcodeOpen(true);
-    else if (intent === 'custom') setCustomOpen(true);
-    else if (intent === 'photo') navigate('/meals/photo');
-  }, [navigate]);
+const handleSheetOption = useCallback((intent: LogIntent) => {
+  // Sheet already closed itself and waited 250ms before calling this.
+  // ── DEPRECATED: the AI meal chat now lives on the full-screen /meals/log route.
+  // The inline chat modal below (guarded by `chatOpen`) is kept in place until
+  // the new page is confirmed working. Delete this provider's chat block +
+  // state + handlers + `AiAvatar` + `LoadingStatusMessage` + `parseMealMutation`
+  // + `resolveMealV2Mutation` + `confirmMealMutation` + `handleSend` + the
+  // `chatOpen` auto-slot effect + `useScrollLock(chatOpen)` + `chatRef` scroll
+  // effects + `refundParseCredit` + `handleCancelPendingMeal` + the
+  // `fetchTodayMessages` effect when the new /meals/log page is verified.
+  if (intent === 'chat') navigate(`/meals/log?date=${targetDateStr}`);
+  else if (intent === 'barcode') setBarcodeOpen(true);
+  else if (intent === 'custom') setCustomOpen(true);
+  else if (intent === 'photo') navigate('/meals/photo');
+}, [navigate, targetDateStr]);
 
   // ── Date helpers ────────────────────────────────────────────────────────
 
