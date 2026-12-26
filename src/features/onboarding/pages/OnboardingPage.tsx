@@ -32,6 +32,12 @@ import {
   type CutPace,
   type GainPace,
 } from '@/shared/utils/paceEngine';
+import { MacroCustomizeEditor } from '@/shared/components/MacroCustomizeEditor';
+import {
+  validateCustomMacros,
+  type MacroDraft,
+  type MacroValidationContext,
+} from '@/shared/utils/macroCustomization';
 import { useOnboardingDraft } from '../useOnboardingDraft';
 import type { OnboardingDraft } from '../types';
 import { ConsentScreen } from './ConsentScreen';
@@ -528,81 +534,55 @@ function Sheet({ open, onClose, title, children }: {
   );
 }
 
-function MacroInput({ label, value, onChange }: {
-  label: string;
-  value: number | null;
-  onChange: (next: number | null) => void;
-}) {
-  return (
-    <div className="flex items-center bg-zinc-900/60 border border-zinc-800 rounded-xl px-4 focus-within:border-[#D4FF00] transition-colors">
-      <span className="text-[13px] text-zinc-400 w-20 shrink-0">{label}</span>
-      <input
-        inputMode="numeric"
-        value={value ?? ''}
-        onChange={(e) => {
-          const raw = e.target.value.replace(/[^0-9]/g, '');
-          onChange(raw === '' ? null : Number(raw));
-        }}
-        className="w-full min-w-0 bg-transparent py-3 text-[15px] text-white text-right outline-none tabular-nums"
-      />
-      <span className="text-[12px] text-zinc-500 pl-2 shrink-0">g</span>
-    </div>
-  );
-}
-
-function MacrosSheet({ open, onClose, draft, setDraft, recommended }: {
+function MacrosSheet({ open, onClose, draft, setDraft, recommended, context }: {
   open: boolean;
   onClose: () => void;
-  recommended: { proteinG: number; fatG: number; carbsG: number };
+  recommended: MacroDraft;
+  context: MacroValidationContext;
 } & DraftProps) {
-  const [protein, setProtein] = useState<number | null>(null);
-  const [fat, setFat] = useState<number | null>(null);
-  const [carbs, setCarbs] = useState<number | null>(null);
+  const [editorState, setEditorState] = useState<MacroDraft | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    setProtein(draft.macroOverrides?.proteinG ?? recommended.proteinG);
-    setFat(draft.macroOverrides?.fatG ?? recommended.fatG);
-    setCarbs(draft.macroOverrides?.carbsG ?? recommended.carbsG);
-  }, [open, draft.macroOverrides, recommended.proteinG, recommended.fatG, recommended.carbsG]);
+    setEditorState({
+      calories: draft.macroOverrides?.calories ?? recommended.calories,
+      protein: draft.macroOverrides?.proteinG ?? recommended.protein,
+      fat: draft.macroOverrides?.fatG ?? recommended.fat,
+      carbs: draft.macroOverrides?.carbsG ?? recommended.carbs,
+    });
+  }, [open, draft.macroOverrides, recommended]);
 
-  const calories = (protein ?? 0) * 4 + (fat ?? 0) * 9 + (carbs ?? 0) * 4;
+  const canApply =
+    editorState != null && validateCustomMacros(editorState, context).valid;
 
   return (
     <Sheet open={open} onClose={onClose} title="Edit macros">
-      <div className="space-y-3">
-        <MacroInput label="Protein" value={protein} onChange={setProtein} />
-        <MacroInput label="Fat" value={fat} onChange={setFat} />
-        <MacroInput label="Carbs" value={carbs} onChange={setCarbs} />
-      </div>
-
-      <div className="mt-4 text-center text-[13px] text-zinc-400">
-        = <span className="text-white font-semibold tabular-nums">{calories.toLocaleString()}</span> kcal
-      </div>
-
-      <button
-        onClick={() => {
-          setDraft((d) => ({ ...d, macroOverrides: null }));
-          onClose();
-        }}
-        className="mt-4 w-full py-2 text-center text-[13px] text-zinc-500 hover:text-[#D4FF00] transition-colors"
-      >
-        Reset to recommended
-      </button>
+      {editorState && (
+        <MacroCustomizeEditor
+          initial={editorState}
+          recommended={recommended}
+          context={context}
+          onChange={setEditorState}
+          onReset={() => setDraft((d) => ({ ...d, macroOverrides: null }))}
+        />
+      )}
 
       <button
         onClick={() => {
+          if (!editorState || !canApply) return;
           setDraft((d) => ({
             ...d,
             macroOverrides: {
-              proteinG: protein ?? recommended.proteinG,
-              fatG: fat ?? recommended.fatG,
-              carbsG: carbs ?? recommended.carbsG,
+              proteinG: editorState.protein,
+              fatG: editorState.fat,
+              carbsG: editorState.carbs,
+              calories: editorState.calories,
             },
           }));
           onClose();
         }}
-        className="mt-1 w-full py-3.5 rounded-full bg-[#D4FF00] text-black font-semibold text-[15px] hover:brightness-110 transition-all"
+        disabled={!canApply}
+        className="mt-1 w-full py-3.5 rounded-full bg-[#D4FF00] text-black font-semibold text-[15px] hover:brightness-110 transition-all disabled:opacity-40 disabled:cursor-not-allowed"
       >
         Apply
       </button>
@@ -626,6 +606,12 @@ export function PlanScreen({ draft, setDraft, onConsent }: DraftProps & {
   const [saving, setSaving] = useState(false);
   const [gainPace, setGainPace] = useState(8);
   const [cutPace, setCutPace] = useState(22);
+  const [pendingChange, setPendingChange] = useState<
+    | { type: 'goal'; value: GoalType }
+    | { type: 'cutPace'; value: CutPace }
+    | { type: 'gainPace'; value: GainPace }
+    | null
+  >(null);
 
   const input: OnboardingInput = {
     sex: draft.sex ?? 'Male',
@@ -665,9 +651,9 @@ export function PlanScreen({ draft, setDraft, onConsent }: DraftProps & {
       // hit Apply, those values win over the freshly computed plan. Null
       // draft.macroOverrides means "user never touched Adjust" and the
       // plan values flow through unchanged.
-      const { proteinG: protein, fatG: fat, carbsG: carbs } =
+      const { proteinG: protein, fatG: fat, carbsG: carbs, calories } =
         applyMacroOverrides(plan, draft.macroOverrides);
-      const calories = plan.targetCalories;
+      const macrosCustomized = draft.macroOverrides != null;
 
       const currentBf = bmi < 20 ? 15 : bmi < 25 ? 20 : bmi < 30 ? 25 : 30;
       const targetBf =
@@ -683,9 +669,11 @@ export function PlanScreen({ draft, setDraft, onConsent }: DraftProps & {
         weight: draft.weightKg!,
         activity_level: mapActivity(input.activity),
         maintenance_kcal: plan.maintenance,
+        target_kcal: calories,
         protein_target: protein,
         carbs_target: carbs,
         fat_target: fat,
+        macros_customized: macrosCustomized,
         dietary_preference: draft.dietaryPreference!,
         onboarding_completed: true,
       });
@@ -784,7 +772,13 @@ export function PlanScreen({ draft, setDraft, onConsent }: DraftProps & {
               return (
                 <button
                   key={opt.id}
-                  onClick={() => setDraft((d) => ({ ...d, goalOverride: opt.id }))}
+                  onClick={() => {
+                    if (draft.macroOverrides != null) {
+                      setPendingChange({ type: 'goal', value: opt.id });
+                    } else {
+                      setDraft((d) => ({ ...d, goalOverride: opt.id }));
+                    }
+                  }}
                   className={`relative flex flex-col items-center justify-center gap-1 rounded-xl border py-[clamp(0.45rem,1.4dvh,0.7rem)] px-[clamp(0.25rem,1vw,0.5rem)] transition-colors ${
                     active
                       ? 'border-[#D4FF00]/60 bg-[#D4FF00]/8'
@@ -828,7 +822,13 @@ export function PlanScreen({ draft, setDraft, onConsent }: DraftProps & {
                   <button
                     key={p}
                     type="button"
-                    onClick={() => setCutPace(p)}
+                    onClick={() => {
+                      if (draft.macroOverrides != null) {
+                        setPendingChange({ type: 'cutPace', value: p });
+                      } else {
+                        setCutPace(p);
+                      }
+                    }}
                     className={`relative flex flex-col items-center justify-center gap-1 rounded-xl border py-[clamp(0.45rem,1.4dvh,0.7rem)] px-[clamp(0.25rem,1vw,0.5rem)] transition-colors ${
                       active
                         ? 'border-[#D4FF00]/60 bg-[#D4FF00]/8'
@@ -863,7 +863,13 @@ export function PlanScreen({ draft, setDraft, onConsent }: DraftProps & {
                 return (
                   <button
                     key={p}
-                    onClick={() => setGainPace(p)}
+                    onClick={() => {
+                      if (draft.macroOverrides != null) {
+                        setPendingChange({ type: 'gainPace', value: p });
+                      } else {
+                        setGainPace(p);
+                      }
+                    }}
                     className={`relative flex flex-col items-center justify-center gap-1 rounded-xl border py-[clamp(0.45rem,1.4dvh,0.7rem)] px-[clamp(0.25rem,1vw,0.5rem)] transition-colors ${
                       active
                         ? 'border-[#D4FF00]/60 bg-[#D4FF00]/8'
@@ -929,8 +935,15 @@ export function PlanScreen({ draft, setDraft, onConsent }: DraftProps & {
 
         <div className="mt-[clamp(0.75rem,2dvh,1.25rem)] rounded-2xl border border-zinc-800/60 bg-zinc-900/40 p-[clamp(0.5rem,1.4dvh,1rem)] relative">
           <div className="flex items-center justify-between mb-[clamp(0.4rem,1.2dvh,0.6rem)]">
-            <div className="text-[clamp(0.65rem,1.7dvh,0.78rem)] uppercase tracking-wider text-[#D4FF00]/80 font-semibold">
-              Your daily targets
+            <div className="flex items-center gap-2">
+              <div className="text-[clamp(0.65rem,1.7dvh,0.78rem)] uppercase tracking-wider text-[#D4FF00]/80 font-semibold">
+                Your daily targets
+              </div>
+              {draft.macroOverrides != null && (
+                <span className="text-[10px] uppercase tracking-widest text-[#D4FF00] border border-[#D4FF00]/30 rounded-full px-1.5 py-0.5 font-bold">
+                  Custom
+                </span>
+              )}
             </div>
             <button
               onClick={() => setMacroSheetOpen(true)}
@@ -1017,8 +1030,60 @@ export function PlanScreen({ draft, setDraft, onConsent }: DraftProps & {
         onClose={() => setMacroSheetOpen(false)}
         draft={draft}
         setDraft={setDraft}
-        recommended={{ proteinG: plan.proteinG, fatG: plan.fatG, carbsG: plan.carbsG }}
+        recommended={{
+          calories: plan.targetCalories,
+          protein: plan.proteinG,
+          fat: plan.fatG,
+          carbs: plan.carbsG,
+        }}
+        context={{
+          weightKg: input.weightKg,
+          basisWeightKg: plan.proteinBasisKg,
+          maintenanceKcal: plan.maintenance,
+          goal,
+          activity: input.activity,
+          age: input.age,
+        }}
       />
+
+      <Sheet
+        open={pendingChange != null}
+        onClose={() => setPendingChange(null)}
+        title="Reset custom macros?"
+      >
+        <div className="text-zinc-300 text-sm mb-4 leading-relaxed">
+          Changing your {pendingChange?.type === 'goal' ? 'goal' : 'pace'} will reset
+          your custom macros to the recommended values.
+        </div>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={() => setPendingChange(null)}
+            className="flex-1 py-3 rounded-full border border-zinc-800 text-white text-[14px] font-medium"
+          >
+            Keep custom
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!pendingChange) return;
+              if (pendingChange.type === 'goal') {
+                setDraft((d) => ({ ...d, goalOverride: pendingChange.value, macroOverrides: null }));
+              } else if (pendingChange.type === 'cutPace') {
+                setCutPace(pendingChange.value);
+                setDraft((d) => ({ ...d, macroOverrides: null }));
+              } else {
+                setGainPace(pendingChange.value);
+                setDraft((d) => ({ ...d, macroOverrides: null }));
+              }
+              setPendingChange(null);
+            }}
+            className="flex-1 py-3 rounded-full bg-[#D4FF00] text-black font-semibold text-[14px]"
+          >
+            Reset and apply
+          </button>
+        </div>
+      </Sheet>
     </div>
   );
 }

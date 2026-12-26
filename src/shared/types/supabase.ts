@@ -20,6 +20,8 @@ export interface DbProfile {
   dietary_preference?: 'veg' | 'egg' | 'nonveg' | null;
   /** Set to true once onboarding commits (migration 20260706000000). */
   onboarding_completed?: boolean;
+  /** Set to true when the user has manually customized macros via the editor. */
+  macros_customized?: boolean;
   created_at?: string;
 }
 

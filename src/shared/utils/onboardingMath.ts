@@ -274,15 +274,16 @@ function toLocalIsoDate(date: Date): string {
  * values, whereas this is a write-time concern on freshly computed ones.
  */
 export function applyMacroOverrides(
-  plan: { proteinG: number; fatG: number; carbsG: number },
+  plan: { proteinG: number; fatG: number; carbsG: number; targetCalories: number },
   overrides:
-    | { proteinG?: number; fatG?: number; carbsG?: number }
+    | { proteinG?: number; fatG?: number; carbsG?: number; calories?: number }
     | null
     | undefined,
-): { proteinG: number; fatG: number; carbsG: number } {
+): { proteinG: number; fatG: number; carbsG: number; calories: number } {
   return {
     proteinG: overrides?.proteinG ?? plan.proteinG,
     fatG: overrides?.fatG ?? plan.fatG,
     carbsG: overrides?.carbsG ?? plan.carbsG,
+    calories: overrides?.calories ?? plan.targetCalories,
   };
 }

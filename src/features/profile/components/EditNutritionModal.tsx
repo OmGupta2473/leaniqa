@@ -17,6 +17,13 @@ import {
 } from "@/shared/utils/paceEngine";
 import { deriveCarbsFromKcal } from "@/shared/utils/macroReconciliation";
 import { syncCurrentWeekReport } from "@/features/reports/utils/syncCurrentWeek";
+import { MacroCustomizeEditor } from "@/shared/components/MacroCustomizeEditor";
+import {
+  validateCustomMacros,
+  type MacroDraft,
+  type MacroValidationContext,
+} from "@/shared/utils/macroCustomization";
+import { selectProteinBasisKg } from "@/shared/utils/paceEngine";
 
 interface EditNutritionModalProps {
   isOpen: boolean;
@@ -33,6 +40,7 @@ interface EditNutritionModalProps {
   heightCm: number;
   sex: "Male" | "Female";
   targetWeightKg: number | null;
+  macrosCustomized: boolean;
 }
 
 const INPUT_CLASS =
@@ -55,6 +63,7 @@ export function EditNutritionModal({
   heightCm,
   sex,
   targetWeightKg,
+  macrosCustomized,
 }: EditNutritionModalProps) {
   if (typeof document === "undefined") return null;
 
@@ -74,6 +83,7 @@ export function EditNutritionModal({
           heightCm={heightCm}
           sex={sex}
           targetWeightKg={targetWeightKg}
+          macrosCustomized={macrosCustomized}
         />
       )}
     </AnimatePresence>,
@@ -94,6 +104,7 @@ function EditNutritionModalInner({
   heightCm,
   sex,
   targetWeightKg,
+  macrosCustomized,
 }: Omit<EditNutritionModalProps, "isOpen">) {
   const queryClient = useQueryClient();
 
@@ -116,6 +127,13 @@ function EditNutritionModalInner({
       ? (currentGainPace as GainPace)
       : 8,
   );
+  const [customizing, setCustomizing] = useState(macrosCustomized);
+  const [editorState, setEditorState] = useState<MacroDraft | null>(null);
+  const [pendingPace, setPendingPace] = useState<
+    | { type: 'cut'; value: CutPace }
+    | { type: 'gain'; value: GainPace }
+    | null
+  >(null);
 
   const pacePlan = useMemo(() => {
     if (goalType !== "cut") return null;
@@ -155,6 +173,48 @@ function EditNutritionModalInner({
     }
   }, [goalType, weightKg, maintenanceKcal, gainPace, activity, age, heightCm, sex, targetWeightKg]);
 
+  const basisWeightKg = useMemo(
+    () =>
+      selectProteinBasisKg({
+        weightKg,
+        heightCm,
+        sex,
+        activity,
+        goal: goalType,
+        targetWeightKg,
+      }),
+    [weightKg, heightCm, sex, activity, goalType, targetWeightKg],
+  );
+
+  const validationContext: MacroValidationContext = {
+    weightKg,
+    basisWeightKg,
+    maintenanceKcal,
+    goal: goalType,
+    activity,
+    age,
+  };
+
+  const recommended: MacroDraft | null =
+    goalType === "cut" && pacePlan
+      ? { calories: pacePlan.targetKcal, protein: pacePlan.proteinG, fat: pacePlan.fatG, carbs: pacePlan.carbsG }
+      : goalType === "bulk" && gainPlan
+      ? { calories: gainPlan.targetKcal, protein: gainPlan.proteinG, fat: gainPlan.fatG, carbs: gainPlan.carbsG }
+      : null;
+
+  const seed: MacroDraft | null = customizing
+    ? macrosCustomized && calculatedData?.targetMacros
+      ? {
+          calories: calculatedData.dailyCalorieGoal ?? 0,
+          protein: calculatedData.targetMacros.protein ?? 0,
+          fat: calculatedData.targetMacros.fat ?? 0,
+          carbs: calculatedData.targetMacros.carbs ?? 0,
+        }
+      : recommended
+    : null;
+
+  const effectiveEditorState = editorState ?? seed;
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -181,9 +241,13 @@ function EditNutritionModalInner({
 
   const isValid =
     goalType === "cut"
-      ? pacePlan != null
+      ? customizing
+        ? effectiveEditorState != null && validateCustomMacros(effectiveEditorState, validationContext).valid
+        : pacePlan != null
       : goalType === "bulk"
-      ? gainPlan != null
+      ? customizing
+        ? effectiveEditorState != null && validateCustomMacros(effectiveEditorState, validationContext).valid
+        : gainPlan != null
       : parsedCalories >= 500 && parsedCalories <= 10000 && derived.feasible;
 
   const preview = useMemo(() => {
@@ -225,34 +289,74 @@ function EditNutritionModalInner({
   const saveMutation = useMutation({
     mutationFn: async () => {
       if (goalType === "cut") {
-        if (!pacePlan) {
-          throw new Error("Cannot save: pace plan is not available");
+        if (customizing) {
+          const c = effectiveEditorState;
+          if (!c) throw new Error("Cannot save: custom macros not initialized");
+          const v = validateCustomMacros(c, validationContext);
+          if (!v.valid) throw new Error(v.errors[0] ?? "Invalid macro values");
+          await Promise.all([
+            profileService.upsertProfile({
+              target_kcal: c.calories,
+              protein_target: c.protein,
+              fat_target: c.fat,
+              carbs_target: c.carbs,
+              macros_customized: true,
+            }),
+            profileService.upsertGoal({
+              deficit_kcal: Math.round(maintenanceKcal - c.calories),
+            }),
+          ]);
+        } else {
+          if (!pacePlan) {
+            throw new Error("Cannot save: pace plan is not available");
+          }
+          await Promise.all([
+            profileService.upsertProfile({
+              target_kcal: pacePlan.targetKcal,
+              protein_target: pacePlan.proteinG,
+              fat_target: pacePlan.fatG,
+              carbs_target: pacePlan.carbsG,
+              macros_customized: false,
+            }),
+            profileService.upsertGoal({
+              cut_pace: pacePlan.pace,
+              deficit_kcal: pacePlan.deficitKcal,
+            }),
+          ]);
         }
-        await Promise.all([
-          profileService.upsertProfile({
-            target_kcal: pacePlan.targetKcal,
-            protein_target: pacePlan.proteinG,
-            fat_target: pacePlan.fatG,
-            carbs_target: pacePlan.carbsG,
-          }),
-          profileService.upsertGoal({
-            cut_pace: pacePlan.pace,
-            deficit_kcal: pacePlan.deficitKcal,
-          }),
-        ]);
       } else if (goalType === "bulk") {
-        if (!gainPlan) {
-          throw new Error("Cannot save: gain plan is not available");
+        if (customizing) {
+          const c = effectiveEditorState;
+          if (!c) throw new Error("Cannot save: custom macros not initialized");
+          const v = validateCustomMacros(c, validationContext);
+          if (!v.valid) throw new Error(v.errors[0] ?? "Invalid macro values");
+          await Promise.all([
+            profileService.upsertProfile({
+              target_kcal: c.calories,
+              protein_target: c.protein,
+              fat_target: c.fat,
+              carbs_target: c.carbs,
+              macros_customized: true,
+            }),
+            profileService.upsertGoal({
+              deficit_kcal: Math.round(maintenanceKcal - c.calories),
+            }),
+          ]);
+        } else {
+          if (!gainPlan) {
+            throw new Error("Cannot save: gain plan is not available");
+          }
+          await Promise.all([
+            profileService.upsertProfile({
+              target_kcal: gainPlan.targetKcal,
+              protein_target: gainPlan.proteinG,
+              fat_target: gainPlan.fatG,
+              carbs_target: gainPlan.carbsG,
+              macros_customized: false,
+            }),
+            profileService.upsertGoal({ gain_pace: gainPlan.gainPace }),
+          ]);
         }
-        await Promise.all([
-          profileService.upsertProfile({
-            target_kcal: gainPlan.targetKcal,
-            protein_target: gainPlan.proteinG,
-            fat_target: gainPlan.fatG,
-            carbs_target: gainPlan.carbsG,
-          }),
-          profileService.upsertGoal({ gain_pace: gainPlan.gainPace }),
-        ]);
       } else {
         if (!derived.feasible) {
           throw new Error(
@@ -318,7 +422,13 @@ function EditNutritionModalInner({
                     <button
                       key={p}
                       type="button"
-                      onClick={() => setPace(p)}
+                      onClick={() => {
+                        if (customizing) {
+                          setPendingPace({ type: "cut", value: p });
+                        } else {
+                          setPace(p);
+                        }
+                      }}
                       className={`py-2 rounded-xl text-[13px] font-medium transition-colors ${
                         pace === p
                           ? "bg-[#D4FF00] text-black"
@@ -331,46 +441,65 @@ function EditNutritionModalInner({
                 </div>
               </section>
 
-              {pacePlan && (
-                <section>
+              <section>
+                <div className="flex items-center justify-between mb-2">
                   <div className={LABEL_CLASS}>Your target</div>
-                  <div className="text-[clamp(1.3rem,4dvh,1.6rem)] font-bold tabular-nums text-white">
-                    {pacePlan.targetKcal}
-                    <span className="text-[0.7em] text-zinc-500 font-medium ml-1">
-                      kcal
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 mt-3">
-                    <div className="rounded-xl bg-zinc-800/50 border border-zinc-800 px-2 py-2 text-center">
-                      <div className="text-[clamp(0.6rem,1.55dvh,0.7rem)] uppercase tracking-wider text-zinc-500 mb-0.5">
-                        Protein
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (customizing) {
+                        setCustomizing(false);
+                        setEditorState(null);
+                      } else {
+                        setCustomizing(true);
+                      }
+                    }}
+                    className={`text-[11px] font-medium px-2.5 py-1 rounded-full border transition-colors ${
+                      customizing
+                        ? "bg-[#D4FF00]/15 text-[#D4FF00] border-[#D4FF00]/30"
+                        : "text-zinc-400 border-zinc-800 hover:text-white"
+                    }`}
+                  >
+                    {customizing ? "Customizing" : "Customize macros"}
+                  </button>
+                </div>
+                {customizing && effectiveEditorState && recommended ? (
+                  <MacroCustomizeEditor
+                    initial={effectiveEditorState}
+                    recommended={recommended}
+                    context={validationContext}
+                    onChange={setEditorState}
+                    onReset={() => {
+                      setCustomizing(false);
+                      setEditorState(null);
+                    }}
+                  />
+                ) : pacePlan ? (
+                  <>
+                    <div className="text-[clamp(1.3rem,4dvh,1.6rem)] font-bold tabular-nums text-white">
+                      {pacePlan.targetKcal}
+                      <span className="text-[0.7em] text-zinc-500 font-medium ml-1">kcal</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 mt-3">
+                      <div className="rounded-xl bg-zinc-800/50 border border-zinc-800 px-2 py-2 text-center">
+                        <div className="text-[clamp(0.6rem,1.55dvh,0.7rem)] uppercase tracking-wider text-zinc-500 mb-0.5">Protein</div>
+                        <div className="text-[clamp(0.7rem,1.5dvh,0.9rem)] font-semibold tabular-nums text-white">{pacePlan.proteinG}g</div>
                       </div>
-                      <div className="text-[clamp(0.7rem,1.5dvh,0.9rem)] font-semibold tabular-nums text-white">
-                        {pacePlan.proteinG}g
+                      <div className="rounded-xl bg-zinc-800/50 border border-zinc-800 px-2 py-2 text-center">
+                        <div className="text-[clamp(0.6rem,1.55dvh,0.7rem)] uppercase tracking-wider text-zinc-500 mb-0.5">Fat</div>
+                        <div className="text-[clamp(0.7rem,1.5dvh,0.9rem)] font-semibold tabular-nums text-white">{pacePlan.fatG}g</div>
+                      </div>
+                      <div className="rounded-xl bg-zinc-800/50 border border-zinc-800 px-2 py-2 text-center">
+                        <div className="text-[clamp(0.6rem,1.55dvh,0.7rem)] uppercase tracking-wider text-zinc-500 mb-0.5">Carbs</div>
+                        <div className="text-[clamp(0.7rem,1.5dvh,0.9rem)] font-semibold tabular-nums text-white">{pacePlan.carbsG}g</div>
                       </div>
                     </div>
-                    <div className="rounded-xl bg-zinc-800/50 border border-zinc-800 px-2 py-2 text-center">
-                      <div className="text-[clamp(0.6rem,1.55dvh,0.7rem)] uppercase tracking-wider text-zinc-500 mb-0.5">
-                        Fat
-                      </div>
-                      <div className="text-[clamp(0.7rem,1.5dvh,0.9rem)] font-semibold tabular-nums text-white">
-                        {pacePlan.fatG}g
-                      </div>
+                    <div className="mt-2 text-[clamp(0.65rem,1.65dvh,0.75rem)] text-zinc-500">
+                      Deficit: {pacePlan.deficitKcal} kcal/day
                     </div>
-                    <div className="rounded-xl bg-zinc-800/50 border border-zinc-800 px-2 py-2 text-center">
-                      <div className="text-[clamp(0.6rem,1.55dvh,0.7rem)] uppercase tracking-wider text-zinc-500 mb-0.5">
-                        Carbs
-                      </div>
-                      <div className="text-[clamp(0.7rem,1.5dvh,0.9rem)] font-semibold tabular-nums text-white">
-                        {pacePlan.carbsG}g
-                      </div>
-                    </div>
-                  </div>
-                  <div className="mt-2 text-[clamp(0.65rem,1.65dvh,0.75rem)] text-zinc-500">
-                    Deficit: {pacePlan.deficitKcal} kcal/day
-                  </div>
-                </section>
-              )}
+                  </>
+                ) : null}
+              </section>
             </>
           ) : goalType === "bulk" ? (
             <>
@@ -381,7 +510,13 @@ function EditNutritionModalInner({
                     <button
                       key={p}
                       type="button"
-                      onClick={() => setGainPace(p)}
+                      onClick={() => {
+                        if (customizing) {
+                          setPendingPace({ type: "gain", value: p });
+                        } else {
+                          setGainPace(p);
+                        }
+                      }}
                       className={`py-2 rounded-xl text-[13px] font-medium transition-colors ${
                         gainPace === p
                           ? "bg-[#D4FF00] text-black"
@@ -395,44 +530,65 @@ function EditNutritionModalInner({
               </section>
 
               {gainPlan && (
-                <section>
+                              <section>
+                <div className="flex items-center justify-between mb-2">
                   <div className={LABEL_CLASS}>Your target</div>
-                  <div className="text-[clamp(1.3rem,4dvh,1.6rem)] font-bold tabular-nums text-white">
-                    {gainPlan.targetKcal}
-                    <span className="text-[0.7em] text-zinc-500 font-medium ml-1">
-                      kcal
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-2 mt-3">
-                    <div className="rounded-xl bg-zinc-800/50 border border-zinc-800 px-2 py-2 text-center">
-                      <div className="text-[clamp(0.6rem,1.55dvh,0.7rem)] uppercase tracking-wider text-zinc-500 mb-0.5">
-                        Protein
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (customizing) {
+                        setCustomizing(false);
+                        setEditorState(null);
+                      } else {
+                        setCustomizing(true);
+                      }
+                    }}
+                    className={`text-[11px] font-medium px-2.5 py-1 rounded-full border transition-colors ${
+                      customizing
+                        ? "bg-[#D4FF00]/15 text-[#D4FF00] border-[#D4FF00]/30"
+                        : "text-zinc-400 border-zinc-800 hover:text-white"
+                    }`}
+                  >
+                    {customizing ? "Customizing" : "Customize macros"}
+                  </button>
+                </div>
+                {customizing && effectiveEditorState && recommended ? (
+                  <MacroCustomizeEditor
+                    initial={effectiveEditorState}
+                    recommended={recommended}
+                    context={validationContext}
+                    onChange={setEditorState}
+                    onReset={() => {
+                      setCustomizing(false);
+                      setEditorState(null);
+                    }}
+                  />
+                ) : gainPlan ? (
+                  <>
+                    <div className="text-[clamp(1.3rem,4dvh,1.6rem)] font-bold tabular-nums text-white">
+                      {gainPlan.targetKcal}
+                      <span className="text-[0.7em] text-zinc-500 font-medium ml-1">kcal</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2 mt-3">
+                      <div className="rounded-xl bg-zinc-800/50 border border-zinc-800 px-2 py-2 text-center">
+                        <div className="text-[clamp(0.6rem,1.55dvh,0.7rem)] uppercase tracking-wider text-zinc-500 mb-0.5">Protein</div>
+                        <div className="text-[clamp(0.7rem,1.5dvh,0.9rem)] font-semibold tabular-nums text-white">{gainPlan.proteinG}g</div>
                       </div>
-                      <div className="text-[clamp(0.7rem,1.5dvh,0.9rem)] font-semibold tabular-nums text-white">
-                        {gainPlan.proteinG}g
+                      <div className="rounded-xl bg-zinc-800/50 border border-zinc-800 px-2 py-2 text-center">
+                        <div className="text-[clamp(0.6rem,1.55dvh,0.7rem)] uppercase tracking-wider text-zinc-500 mb-0.5">Fat</div>
+                        <div className="text-[clamp(0.7rem,1.5dvh,0.9rem)] font-semibold tabular-nums text-white">{gainPlan.fatG}g</div>
+                      </div>
+                      <div className="rounded-xl bg-zinc-800/50 border border-zinc-800 px-2 py-2 text-center">
+                        <div className="text-[clamp(0.6rem,1.55dvh,0.7rem)] uppercase tracking-wider text-zinc-500 mb-0.5">Carbs</div>
+                        <div className="text-[clamp(0.7rem,1.5dvh,0.9rem)] font-semibold tabular-nums text-white">{gainPlan.carbsG}g</div>
                       </div>
                     </div>
-                    <div className="rounded-xl bg-zinc-800/50 border border-zinc-800 px-2 py-2 text-center">
-                      <div className="text-[clamp(0.6rem,1.55dvh,0.7rem)] uppercase tracking-wider text-zinc-500 mb-0.5">
-                        Fat
-                      </div>
-                      <div className="text-[clamp(0.7rem,1.5dvh,0.9rem)] font-semibold tabular-nums text-white">
-                        {gainPlan.fatG}g
-                      </div>
+                    <div className="mt-2 text-[clamp(0.65rem,1.65dvh,0.75rem)] text-zinc-500">
+                      Surplus: +{gainPlan.surplusKcal} kcal/day (+{gainPlan.gainPace}%)
                     </div>
-                    <div className="rounded-xl bg-zinc-800/50 border border-zinc-800 px-2 py-2 text-center">
-                      <div className="text-[clamp(0.6rem,1.55dvh,0.7rem)] uppercase tracking-wider text-zinc-500 mb-0.5">
-                        Carbs
-                      </div>
-                      <div className="text-[clamp(0.7rem,1.5dvh,0.9rem)] font-semibold tabular-nums text-white">
-                        {gainPlan.carbsG}g
-                      </div>
-                    </div>
-                  </div>
-                  <div className="mt-2 text-[clamp(0.65rem,1.65dvh,0.75rem)] text-zinc-500">
-                    Surplus: +{gainPlan.surplusKcal} kcal/day (+{gainPlan.gainPace}%)
-                  </div>
-                </section>
+                  </>
+                ) : null}
+              </section>
               )}
             </>
           ) : (
@@ -545,6 +701,45 @@ function EditNutritionModalInner({
           </button>
         </div>
       </motion.div>
+      {pendingPace && (
+        <div className="fixed inset-0 z-[120] flex items-center justify-center p-4">
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            onClick={() => setPendingPace(null)}
+          />
+          <div className="relative w-full max-w-[420px] rounded-2xl border border-zinc-800 bg-[#0F0F10] p-5 shadow-2xl">
+            <h3 className="text-[16px] font-semibold text-white mb-2">Reset custom macros?</h3>
+            <p className="text-[13px] text-zinc-400 mb-4 leading-relaxed">
+              Changing your pace will reset your custom macros to the recommended values.
+            </p>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => setPendingPace(null)}
+                className="flex-1 py-3 rounded-full border border-zinc-800 text-white text-[14px] font-medium"
+              >
+                Keep custom
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (pendingPace.type === "cut") {
+                    setPace(pendingPace.value);
+                  } else {
+                    setGainPace(pendingPace.value);
+                  }
+                  setCustomizing(false);
+                  setEditorState(null);
+                  setPendingPace(null);
+                }}
+                className="flex-1 py-3 rounded-full bg-[#D4FF00] text-black font-semibold text-[14px]"
+              >
+                Reset and apply
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </motion.div>,
     document.body,
   );

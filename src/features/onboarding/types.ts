@@ -14,7 +14,7 @@ export interface OnboardingDraft {
   activity: ActivityLevel | null;
   dietaryPreference: 'veg' | 'egg' | 'nonveg' | null;
   goalOverride: GoalType | null;
-  macroOverrides: { proteinG?: number; fatG?: number; carbsG?: number } | null;
+  macroOverrides: { proteinG?: number; fatG?: number; carbsG?: number; calories?: number } | null;
   
   // New consent fields
   termsAccepted: boolean;

@@ -184,29 +184,31 @@ describe('onboardingMath', () => {
   });
 });
   it('T-EM-1: applyMacroOverrides returns overrides verbatim when all are set', () => {
-    const plan = { proteinG: 104, fatG: 52, carbsG: 204 };
-    const overrides = { proteinG: 120, fatG: 50, carbsG: 190 };
+    const plan = { proteinG: 104, fatG: 52, carbsG: 204, targetCalories: 1640 };
+    const overrides = { proteinG: 120, fatG: 50, carbsG: 190, calories: 1600 };
     expect(applyMacroOverrides(plan, overrides)).toEqual({
       proteinG: 120,
       fatG: 50,
       carbsG: 190,
+      calories: 1600,
     });
   });
 
   it('T-EM-2: applyMacroOverrides returns plan values when overrides is null', () => {
-    const plan = { proteinG: 104, fatG: 52, carbsG: 204 };
-    expect(applyMacroOverrides(plan, null)).toEqual(plan);
-    expect(applyMacroOverrides(plan, undefined)).toEqual(plan);
+    const plan = { proteinG: 104, fatG: 52, carbsG: 204, targetCalories: 1640 };
+    expect(applyMacroOverrides(plan, null)).toEqual({
+      proteinG: 104, fatG: 52, carbsG: 204, calories: 1640,
+    });
+    expect(applyMacroOverrides(plan, undefined)).toEqual({
+      proteinG: 104, fatG: 52, carbsG: 204, calories: 1640,
+    });
   });
 
   it('T-EM-3: applyMacroOverrides falls back per-field on partial overrides', () => {
-    const plan = { proteinG: 104, fatG: 52, carbsG: 204 };
+    const plan = { proteinG: 104, fatG: 52, carbsG: 204, targetCalories: 1640 };
     expect(applyMacroOverrides(plan, { proteinG: 120 })).toEqual({
-      proteinG: 120,
-      fatG: 52,
-      carbsG: 204,
+      proteinG: 120, fatG: 52, carbsG: 204, calories: 1640,
     });
-    
   });
   describe('onboardingMath — protein basis + non-gym/gym factors', () => {
   it('T-PB-1: non-gym cut, BMI < 25 -> basis = current weight', () => {

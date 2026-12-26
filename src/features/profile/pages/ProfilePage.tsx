@@ -778,6 +778,7 @@ export function ProfilePage() {
         heightCm={profile?.height ?? 175}
         sex={(profile?.gender === 'Female' ? 'Female' : 'Male')}
         targetWeightKg={goal?.target_weight ?? null}
+        macrosCustomized={profile?.macros_customized === true}
       />
       <CancelRenewalSheet
         isOpen={showCancelSheet}

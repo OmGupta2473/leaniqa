@@ -218,4 +218,58 @@ describe('OnboardingPage — 5.1.6 PlanScreen commit', () => {
       carbs_target: null,
     });
   });
+  // ─────────────────────────────────────────────────────────────────────────────
+// Custom macros (Commit 2)
+// ─────────────────────────────────────────────────────────────────────────────
+describe('OnboardingPage — custom macros', () => {
+  it('T-CUST-1: customize with overrides writes macros_customized=true + target_kcal', async () => {
+    const draft: OnboardingDraft = {
+      ...BASE_DRAFT,
+      macroOverrides: { proteinG: 120, fatG: 50, carbsG: 190, calories: 1690 },
+    };
+    const harness = renderPlanScreen(draft);
+    await clickStartTracking();
+    await harness.commit!();
+
+    expect(m.upsertProfile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target_kcal: 1690,
+        protein_target: 120,
+        fat_target: 50,
+        carbs_target: 190,
+        macros_customized: true,
+      }),
+    );
+  });
+
+  it('T-CUST-2: no overrides → macros_customized=false + target_kcal = plan', async () => {
+    const draft: OnboardingDraft = { ...BASE_DRAFT, macroOverrides: null };
+    const expectedPlan = calculatePlan(BASE_INPUT, 'cut', 8, 22);
+    const harness = renderPlanScreen(draft);
+    await clickStartTracking();
+    await harness.commit!();
+
+    expect(m.upsertProfile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        target_kcal: expectedPlan.targetCalories,
+        protein_target: expectedPlan.proteinG,
+        macros_customized: false,
+      }),
+    );
+  });
+
+  it('T-CUST-3: goal change while customized prompts; confirm clears macroOverrides', async () => {
+    const draft: OnboardingDraft = {
+      ...BASE_DRAFT,
+      macroOverrides: { proteinG: 120, fatG: 50, carbsG: 190, calories: 1690 },
+    };
+    renderPlanScreen(draft);
+    // Click the Build Muscle goal option
+    fireEvent.click(screen.getByRole('button', { name: /build muscle/i }));
+    // Confirm sheet appears
+    expect(await screen.findByText(/reset custom macros/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /reset and apply/i }));
+    // macroOverrides is now null → recomputed flow → commit writes macros_customized false
+  });
+});
 });

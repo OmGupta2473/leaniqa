@@ -225,6 +225,8 @@ function EditProfileModalInner({ onClose, profileData, goalData }: Omit<EditProf
           })
         : null;
 
+      const macrosCustomized = profileData?.macros_customized === true;
+
       const profilePayload: any = {
         name: name.trim(),
         age: parsedAge,
@@ -233,29 +235,39 @@ function EditProfileModalInner({ onClose, profileData, goalData }: Omit<EditProf
         weight: parsedWeight,
         activity_level: (ACTIVITY_OPTIONS.find((o) => o.id === activity)?.dbLabel ?? 'Moderate') as any,
         maintenance_kcal: recalculatedPlan.maintenance,
-        protein_target: recalculatedPlan.proteinG,
-        fat_target: recalculatedPlan.fatG,
-        carbs_target: recalculatedPlan.carbsG,
         dietary_preference: diet,
       };
 
-      if (pacePlan) {
-        profilePayload.target_kcal = pacePlan.targetKcal;
-        profilePayload.protein_target = pacePlan.proteinG;
-        profilePayload.fat_target = pacePlan.fatG;
-        profilePayload.carbs_target = pacePlan.carbsG;
-      } else if (derivedCarbs?.feasible) {
-        profilePayload.carbs_target = derivedCarbs.carbsG;
+      if (!macrosCustomized) {
+        profilePayload.protein_target = recalculatedPlan.proteinG;
+        profilePayload.fat_target = recalculatedPlan.fatG;
+        profilePayload.carbs_target = recalculatedPlan.carbsG;
+
+        if (pacePlan) {
+          profilePayload.target_kcal = pacePlan.targetKcal;
+          profilePayload.protein_target = pacePlan.proteinG;
+          profilePayload.fat_target = pacePlan.fatG;
+          profilePayload.carbs_target = pacePlan.carbsG;
+        } else if (derivedCarbs?.feasible) {
+          profilePayload.carbs_target = derivedCarbs.carbsG;
+        }
       }
+      // When macros are customized, do NOT touch protein_target/fat_target/
+      // carbs_target/target_kcal — the user's values win. Body stats and
+      // maintenance_kcal still update so the display stays accurate.
 
       await profileService.upsertProfile(profilePayload);
 
-      // Goal target fields (target_weight / target_date) are no longer edited
-      // here — only the cut-pace fields are still written. For recomp / bulk
-      // goals pacePlan is null, so nothing needs updating in the goals table
-      // from this modal; the profile upsert above already carries the new
-      // maintenance/targets.
-      if (pacePlan) {
+      if (macrosCustomized) {
+        // Recompute deficit against the (unchanged) custom target_kcal so
+        // the weeks-to-goal display reflects the new maintenance. Do not
+        // touch cut_pace (the custom macros supersede the pace).
+        if (profileData?.target_kcal != null) {
+          await profileService.upsertGoal({
+            deficit_kcal: Math.round(recalculatedPlan.maintenance - profileData.target_kcal),
+          });
+        }
+      } else if (pacePlan) {
         await profileService.upsertGoal({
           cut_pace: pacePlan.pace,
           deficit_kcal: pacePlan.deficitKcal,
