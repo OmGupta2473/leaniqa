@@ -13,11 +13,12 @@ import { useState, useEffect, FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { supabase } from '@/shared/utils/supabase';
 import { Turnstile } from '@marsidev/react-turnstile';
-import { Mail, Apple, AlertTriangle, X } from 'lucide-react';
+import { Mail, AlertTriangle, X, Loader2 } from 'lucide-react';
 import { motion, AnimatePresence } from 'motion/react';
 import { pageVariants, hover, tap } from '@/features/reports/components/motion';
 import { haptics } from '@/shared/utils/haptics';
 import { useToast } from '@/shared/components/Toast';
+import { AuthBrandPanel } from '../components/AuthBrandPanel';
 
 const AUTH_CALLBACK_ERRORS: Record<string, string> = {
   identity_already_exists:
@@ -36,7 +37,6 @@ const AUTH_CALLBACK_ERRORS: Record<string, string> = {
     'That link has expired. Please request a new one.',
 };
 
-// SVG Icons
 const GoogleIcon = ({ className }: { className?: string }) => (
   <svg className={className} width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
     <path d="M22.56 12.25C22.56 11.47 22.49 10.72 22.36 10H12V14.26H17.92C17.66 15.63 16.88 16.8 15.72 17.58V20.34H19.29C21.37 18.42 22.56 15.6 22.56 12.25Z" fill="#4285F4"/>
@@ -62,24 +62,16 @@ export function AuthPage() {
 
   useEffect(() => {
     const params = new URLSearchParams(location.search);
-
     const code = params.get('error_code');
     const description = params.get('error_description');
-
     if (!code && !description) return;
-
-    // Prefer our human-readable map. Fall back to the raw description
-    // (URL-decoded; Supabase uses '+' for spaces).
     const friendly =
       (code && AUTH_CALLBACK_ERRORS[code]) ||
       (description ? decodeURIComponent(description.replace(/\+/g, ' ')) : null);
-
     if (friendly) {
       setCallbackError(friendly);
       setCallbackErrorCode(code);
     }
-
-    // Strip the error params so a refresh doesn't re-show the message.
     const url = new URL(window.location.href);
     ['error', 'error_code', 'error_description'].forEach((k) =>
       url.searchParams.delete(k),
@@ -96,7 +88,6 @@ export function AuthPage() {
     } else if (location.state?.from?.pathname) {
       nextPath = location.state.from.pathname + (location.state.from.search || '');
     }
-    
     if (nextPath) {
       return `${window.location.origin}/login?next=${encodeURIComponent(nextPath)}`;
     }
@@ -109,17 +100,11 @@ export function AuthPage() {
       document.activeElement.blur();
     }
     setLoading(true);
-    
     const redirectUrl = getRedirectUrl();
-
-    const { error } = await supabase.auth.signInWithOtp({ 
+    const { error } = await supabase.auth.signInWithOtp({
       email,
-      options: {
-        shouldCreateUser: true,
-        emailRedirectTo: redirectUrl,
-      }
+      options: { shouldCreateUser: true, emailRedirectTo: redirectUrl },
     });
-    
     if (error) {
       if (error.message.includes('fetch') || error.message.includes('Network')) {
         toast({ type: 'warning', message: 'No internet connection. Please check your network and try again.' });
@@ -133,31 +118,24 @@ export function AuthPage() {
       haptics.success();
       toast({ type: 'success', message: 'Magic link sent! Check your email.' });
     }
-    
     setLoading(false);
   };
 
   const handleOAuthLogin = async (provider: 'google' | 'apple') => {
     setLoading(true);
     setShowEmailSuggestion(false);
-    
     const redirectUrl = getRedirectUrl();
-
-    const { error } = await supabase.auth.signInWithOAuth({ 
+    const { error } = await supabase.auth.signInWithOAuth({
       provider,
-      options: {
-        redirectTo: redirectUrl
-      }
+      options: { redirectTo: redirectUrl },
     });
     if (error) {
       if (error.message.includes('fetch') || error.message.includes('Network')) {
         toast({ type: 'warning', message: 'Network offline' });
-      }
-      else if (error.message.toLowerCase().includes('exchange') || error.message.toLowerCase().includes('redirect_uri_mismatch')) {
+      } else if (error.message.toLowerCase().includes('exchange') || error.message.toLowerCase().includes('redirect_uri_mismatch')) {
         toast({ type: 'error', message: 'Google sign-in configuration error. Please contact support or use email sign-in.' });
         setShowEmailSuggestion(true);
-      }
-      else {
+      } else {
         toast({ type: 'error', message: 'Authentication failed' });
         setShowEmailSuggestion(true);
       }
@@ -188,79 +166,57 @@ export function AuthPage() {
   };
 
   return (
-    <div className="bg-[#080809] min-h-[100dvh] flex flex-col justify-center px-4 sm:px-6 py-12 sm:py-16 overflow-y-auto overflow-x-hidden text-white w-full relative">
-      {/* Ambient desktop background */}
-      <div className="absolute inset-0 overflow-hidden pointer-events-none hidden md:block">
-        <div className="absolute -top-[20%] -left-[10%] w-[50vw] h-[50vw] bg-[#D4FF00] rounded-full mix-blend-screen filter blur-[150px] opacity-[0.04]" />
-        <div className="absolute -bottom-[20%] -right-[10%] w-[50vw] h-[50vw] bg-[#378ADD] rounded-full mix-blend-screen filter blur-[150px] opacity-[0.04]" />
-      </div>
+    <motion.div
+      key="auth-page"
+      variants={pageVariants}
+      initial="hidden"
+      animate="visible"
+      exit="exit"
+      className="min-h-[100dvh] bg-[#080809] text-white flex flex-col lg:flex-row overflow-x-hidden"
+    >
+      <AuthBrandPanel />
 
-      <AnimatePresence mode="wait">
-        <motion.div
-          key="auth-page"
-          variants={pageVariants}
-          initial="hidden"
-          animate="visible"
-          exit="exit"
-          className="w-full max-w-[420px] mx-auto z-10 my-auto"
-        >
-          <div className="md:bg-[rgba(255,255,255,0.02)] md:border md:border-[rgba(255,255,255,0.06)] md:p-10 md:rounded-[32px] md:shadow-[0_24px_64px_rgba(0,0,0,0.4)] md:backdrop-blur-xl">
-          {/* Logo / Brand Section */}
-          <div 
-            className="flex flex-col items-center justify-center mb-10 text-center cursor-pointer transition-opacity hover:opacity-80"
-            onClick={() => window.location.href = '/'}
-          >
-            <Logo className="w-16 h-16 mb-4 drop-shadow-[0_8px_32px_rgba(0,0,0,0.15)]" />
-            <h1 className="text-[28px] font-semibold tracking-tight">LeanIQA</h1>
-          </div>
+      <main className="flex-1 flex flex-col relative px-5 sm:px-8 lg:px-12 xl:px-16 py-10 lg:py-16">
+        {/* Mobile brand */}
+        <div className="lg:hidden flex items-center justify-center gap-2 mb-10">
+          <Logo className="w-10 h-10" />
+          <span className="text-[19px] font-semibold tracking-tight">LeanIQA</span>
+        </div>
 
-          
-            <div className="w-full">
-              <div className="space-y-4">
-                <motion.button 
-                    whileHover={hover.subtle}
-                    whileTap={tap.scale}
-                    onClick={() => handleOAuthLogin('google')}
-                    disabled={loading}
-                    className="btn-ghost w-full"
-                >
-                    <GoogleIcon className="w-5 h-5 shrink-0" /> Continue with Google
-                </motion.button>
-                
-                <button
-                    type="button"
-                    disabled
-                    aria-disabled="true"
-                    tabIndex={-1}
-                    className="btn-ghost w-full opacity-50 cursor-not-allowed flex items-center justify-center gap-2 relative"
-                >
-                    <Apple className="w-5 h-5 shrink-0" fill="currentColor" strokeWidth={0} />
-                    Continue with Apple
-                    <span className="absolute right-3 text-[10px] uppercase tracking-wider text-[rgba(255,255,255,0.4)]">
-                      Coming soon
-                    </span>
-                </button>
-              </div>
+        {/* Form area */}
+        <div className="flex-1 flex items-center justify-center">
+          <div className="w-full max-w-[420px]">
+            {/* Heading */}
+            <div className="mb-8">
+              <h1 className="text-[26px] sm:text-[28px] font-semibold tracking-tight mb-2">
+                Sign in
+              </h1>
+              <p className="text-[14px] text-white/55">
+                Choose how you&apos;d like to continue.
+              </p>
+            </div>
 
-              {/* Auth error banner */}
+            {/* Callback error banner */}
+            <AnimatePresence>
               {callbackError && (
                 <motion.div
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  className="mb-5 rounded-2xl border border-[rgba(255,77,28,0.3)] bg-[rgba(255,77,28,0.08)] p-4 text-left"
+                  initial={{ opacity: 0, height: 0, marginBottom: 0 }}
+                  animate={{ opacity: 1, height: 'auto', marginBottom: 20 }}
+                  exit={{ opacity: 0, height: 0, marginBottom: 0 }}
+                  className="rounded-2xl border border-[rgba(255,77,28,0.3)] bg-[rgba(255,77,28,0.08)] p-4 text-left"
                   role="alert"
                 >
                   <div className="flex gap-3">
                     <AlertTriangle className="w-5 h-5 text-[#FF4D1C] shrink-0 mt-0.5" />
                     <div className="flex-1 min-w-0">
-                      <div className="text-[14px] font-semibold text-white leading-snug mb-2">
+                      <div className="text-[14px] font-semibold text-white leading-snug mb-1.5">
                         {callbackErrorCode === 'identity_already_exists'
                           ? 'Google account already linked'
                           : callbackErrorCode === 'email_exists'
                           ? 'Email already registered'
                           : 'Sign-in error'}
                       </div>
-                      <p className="text-[13px] text-[rgba(255,255,255,0.7)] leading-relaxed">
+                      <p className="text-[13px] text-white/70 leading-relaxed">
                         {callbackError}
                       </p>
                       {callbackErrorCode === 'identity_already_exists' && (
@@ -284,140 +240,168 @@ export function AuthPage() {
                         setCallbackErrorCode(null);
                       }}
                       aria-label="Dismiss"
-                      className="w-6 h-6 rounded-full flex items-center justify-center text-[rgba(255,255,255,0.5)] hover:text-white shrink-0"
+                      className="w-6 h-6 rounded-full flex items-center justify-center text-white/50 hover:text-white shrink-0"
                     >
                       <X size={14} />
                     </button>
                   </div>
                 </motion.div>
               )}
+            </AnimatePresence>
 
+            {/* Google — first class */}
+            <motion.button
+              whileHover={hover.subtle}
+              whileTap={tap.scale}
+              onClick={() => handleOAuthLogin('google')}
+              disabled={loading}
+              className="w-full h-[48px] rounded-full bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.08)] hover:bg-[rgba(255,255,255,0.06)] text-white font-semibold text-[15px] flex items-center justify-center gap-3 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              <GoogleIcon className="w-5 h-5 shrink-0" />
+              Continue with Google
+            </motion.button>
+
+            {/* Suggestion banner */}
+            <AnimatePresence>
               {showEmailSuggestion && (
-                <motion.div 
-                  initial={{ opacity: 0, height: 0 }}
-                  animate={{ opacity: 1, height: 'auto' }}
-                  className="mt-5 border border-[rgba(212,255,0,0.25)] bg-[rgba(212,255,0,0.1)] text-[#D4FF00] p-3 rounded-[20px] text-[14px] text-center font-medium"
+                <motion.div
+                  initial={{ opacity: 0, height: 0, marginTop: 0 }}
+                  animate={{ opacity: 1, height: 'auto', marginTop: 16 }}
+                  exit={{ opacity: 0, height: 0, marginTop: 0 }}
+                  className="rounded-2xl border border-[rgba(212,255,0,0.25)] bg-[rgba(212,255,0,0.08)] p-3 text-[13px] text-[#D4FF00] text-center font-medium"
                 >
-                  Having trouble with Google? Try email sign-in below.
+                  Having trouble with Google? Try email below.
                 </motion.div>
               )}
+            </AnimatePresence>
 
-              {/* Divider */}
-              <div className="flex items-center gap-4 my-8">
-                <div className="flex-1 h-[0.5px] bg-[rgba(255,255,255,0.18)]"></div>
-                <div className="text-[11px] font-semibold text-[rgba(255,255,255,0.18)] uppercase tracking-wide whitespace-nowrap">OR CONTINUE WITH</div>
-                <div className="flex-1 h-[0.5px] bg-[rgba(255,255,255,0.18)]"></div>
-              </div>
+            {/* Divider */}
+            <div className="flex items-center gap-3 my-6">
+              <div className="flex-1 h-px bg-[rgba(255,255,255,0.08)]" />
+              <span className="text-[11px] font-medium text-white/35 uppercase tracking-wider">
+                or
+              </span>
+              <div className="flex-1 h-px bg-[rgba(255,255,255,0.08)]" />
+            </div>
 
-              <form onSubmit={handleEmailLogin} className="space-y-4">
-                {!isOtpSent ? (
-                    <>
-                      <div>
-                          <label htmlFor="email-input" className="sr-only">Email address</label>
-                          <input
-                            id="email-input"
-                            type="email"
-                            placeholder="Enter your email"
-                            aria-label="Email address"
-                            value={email}
-                            onChange={(e) => setEmail(e.target.value)}
-                            onFocus={(e) => {
-                              const target = e.target as HTMLInputElement;
-                              setTimeout(() => {
-                                target.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                              }, 300);
-                            }}
-                            disabled={loading}
-                            className="input-apple min-h-[44px]"
-                            required
-                          />
-                      </div>
-                      <motion.button 
-                          whileHover={hover.glow}
-                          whileTap={tap.scale}
-                          type="submit" 
-                          disabled={loading || !email}
-                          className="btn-primary w-full disabled:opacity-50"
-                      >
-                          {loading ? 'Sending link...' : 'Continue with Email'}
-                      </motion.button>
-                    </>
-                ) : (
-                  <motion.div 
-                      initial={{ opacity: 0, scale: 0.95 }}
-                      animate={{ opacity: 1, scale: 1 }}
-                      className="text-center space-y-4 py-2"
+            {/* Email form / OTP-sent */}
+            {!isOtpSent ? (
+              <form onSubmit={handleEmailLogin} className="space-y-3">
+                <div>
+                  <label
+                    htmlFor="email-input"
+                    className="block text-[13px] font-medium text-white/70 mb-1.5"
                   >
-                      <div className="w-16 h-16 rounded-full bg-[rgba(212,255,0,0.1)] flex items-center justify-center mx-auto border border-[rgba(212,255,0,0.2)]">
-                        <Mail className="w-8 h-8 text-[#D4FF00]" />
-                      </div>
-                      <div>
-                          <h3 className="text-[22px] font-bold text-white mb-2 tracking-tight">Check your inbox</h3>
-                          <p className="text-[15px] text-[rgba(255,255,255,0.55)] leading-relaxed">
-                            We sent a secure link to <br/><span className="text-white break-all">{email}</span>
-                          </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => { setIsOtpSent(false); }}
-                        className="text-[14px] text-[#D4FF00] font-semibold hover:opacity-80 transition-opacity mt-4 bg-[rgba(212,255,0,0.1)] px-5 py-2.5 min-h-[44px] rounded-full"
-                      >
-                        Use a different email
-                      </button>
-                  </motion.div>
-                )}
+                    Email address
+                  </label>
+                  <input
+                    id="email-input"
+                    type="email"
+                    placeholder="you@example.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    disabled={loading}
+                    autoComplete="email"
+                    inputMode="email"
+                    className="input-apple w-full min-h-[48px]"
+                    required
+                  />
+                </div>
+                <motion.button
+                  whileHover={hover.glow}
+                  whileTap={tap.scale}
+                  type="submit"
+                  disabled={loading || !email.trim()}
+                  className="btn-primary w-full min-h-[48px] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                >
+                  {loading ? (
+                    <>
+                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <span>Sending link…</span>
+                    </>
+                  ) : (
+                    'Continue with email'
+                  )}
+                </motion.button>
               </form>
+            ) : (
+              <motion.div
+                initial={{ opacity: 0, scale: 0.95 }}
+                animate={{ opacity: 1, scale: 1 }}
+                className="rounded-2xl border border-[rgba(212,255,0,0.2)] bg-[rgba(212,255,0,0.04)] p-6 text-center"
+              >
+                <div className="w-12 h-12 rounded-full bg-[rgba(212,255,0,0.15)] flex items-center justify-center mx-auto mb-4">
+                  <Mail className="w-6 h-6 text-[#D4FF00]" />
+                </div>
+                <h3 className="text-[18px] font-semibold text-white mb-2 tracking-tight">
+                  Check your inbox
+                </h3>
+                <p className="text-[14px] text-white/60 leading-relaxed mb-5">
+                  We sent a sign-in link to
+                  <br />
+                  <span className="text-white font-medium break-all">{email}</span>
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setIsOtpSent(false)}
+                  className="text-[14px] text-[#D4FF00] font-semibold hover:opacity-80 transition-opacity px-5 py-2.5 min-h-[44px] rounded-full bg-[rgba(212,255,0,0.1)]"
+                >
+                  Use a different email
+                </button>
+              </motion.div>
+            )}
 
-              {/* Turnstile — interaction-only, invisible until Cloudflare decides a
-                  challenge is needed. The site key is public (safe to ship). */}
-              <div className="flex justify-center pt-4">
-                <Turnstile
-                  siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
-                  options={{ appearance: 'interaction-only', theme: 'dark' }}
-                  onSuccess={(token) => setTurnstileToken(token)}
-                  onError={() => setTurnstileToken(null)}
-                  onExpire={() => setTurnstileToken(null)}
-                />
-              </div>
-
-              {/* OR divider */}
-              <div className="flex items-center gap-3 py-3">
-                <div className="flex-1 h-px bg-[rgba(255,255,255,0.08)]" />
-                <span className="text-[11px] font-medium text-[rgba(255,255,255,0.35)] tracking-[0.08em]">
-                  OR
-                </span>
-                <div className="flex-1 h-px bg-[rgba(255,255,255,0.08)]" />
-              </div>
-
-              {/* Continue as guest */}
+            {/* Guest — secondary path */}
+            <div className="mt-8 pt-6 border-t border-[rgba(255,255,255,0.06)]">
               <button
                 type="button"
                 onClick={handleGuestSignIn}
                 disabled={!turnstileToken || guestLoading}
-                className="w-full py-3 rounded-2xl bg-[rgba(212,255,0,0.10)] border border-[rgba(212,255,0,0.30)] text-[#D4FF00] font-semibold text-[15px] transition-colors hover:bg-[rgba(212,255,0,0.15)] disabled:opacity-50 disabled:cursor-not-allowed"
+                className="w-full h-[44px] rounded-full border border-[rgba(255,255,255,0.1)] text-white/80 hover:text-white hover:border-[rgba(255,255,255,0.2)] text-[14px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 {guestLoading ? 'Starting guest session…' : 'Continue as guest'}
               </button>
-
-              <p className="text-center text-[12px] text-[rgba(255,255,255,0.5)] leading-snug">
-                No account needed. Your progress will stay on this device.
+              <p className="text-[12px] text-white/40 text-center mt-2.5 leading-relaxed">
+                No account needed. Progress stays on this device.
                 <br />
                 Link Google or email anytime to back up your data.
               </p>
-
               {guestError && (
-                <p className="text-center text-[12px] text-red-400">{guestError}</p>
+                <p className="text-center text-[12px] text-red-400 mt-2">{guestError}</p>
               )}
             </div>
-          {/* Footer */}
-          <div className="flex justify-center gap-6 text-[12px] font-medium text-[rgba(255,255,255,0.3)] mt-8">
-            <button onClick={() => navigate('/privacy')} type="button" className="hover:text-[rgba(255,255,255,0.6)] transition-colors cursor-pointer min-h-[44px] min-w-[44px]">Privacy Policy</button>
-            <button onClick={() => navigate('/terms')} type="button" className="hover:text-[rgba(255,255,255,0.6)] transition-colors cursor-pointer min-h-[44px] min-w-[44px]">Terms of Service</button>
+
+            {/* Turnstile — invisible until challenge */}
+            <div className="flex justify-center pt-4">
+              <Turnstile
+                siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+                options={{ appearance: 'interaction-only', theme: 'dark' }}
+                onSuccess={(token) => setTurnstileToken(token)}
+                onError={() => setTurnstileToken(null)}
+                onExpire={() => setTurnstileToken(null)}
+              />
+            </div>
           </div>
-          </div>
-        </motion.div>
-      </AnimatePresence>
-    </div>
+        </div>
+
+        {/* Footer */}
+        <div className="mt-10 flex justify-center gap-2 text-[12px] font-medium text-white/35">
+          <button
+            type="button"
+            onClick={() => navigate('/privacy')}
+            className="min-h-[44px] flex items-center px-3 hover:text-white/60 transition-colors"
+          >
+            Privacy Policy
+          </button>
+          <button
+            type="button"
+            onClick={() => navigate('/terms')}
+            className="min-h-[44px] flex items-center px-3 hover:text-white/60 transition-colors"
+          >
+            Terms of Service
+          </button>
+        </div>
+      </main>
+    </motion.div>
   );
 }
-
