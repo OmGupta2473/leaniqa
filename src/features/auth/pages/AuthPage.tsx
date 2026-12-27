@@ -18,7 +18,6 @@ import { motion, AnimatePresence } from 'motion/react';
 import { pageVariants, hover, tap } from '@/features/reports/components/motion';
 import { haptics } from '@/shared/utils/haptics';
 import { useToast } from '@/shared/components/Toast';
-import { AuthBrandPanel } from '../components/AuthBrandPanel';
 
 const AUTH_CALLBACK_ERRORS: Record<string, string> = {
   identity_already_exists:
@@ -159,7 +158,7 @@ export function AuthPage() {
       if (data.user) {
         navigate('/onboarding');
       }
-    } catch (err) {
+    } catch {
       setGuestError('Something went wrong. Please try again.');
       setGuestLoading(false);
     }
@@ -172,51 +171,57 @@ export function AuthPage() {
       initial="hidden"
       animate="visible"
       exit="exit"
-      className="min-h-[100dvh] bg-[#080809] text-white flex flex-col lg:flex-row overflow-x-hidden"
+      className="relative min-h-[100dvh] bg-[#0A0A0B] text-white flex flex-col items-center justify-center px-5 py-6 overflow-x-hidden"
     >
-      <AuthBrandPanel />
+      {/* Ambient background orbs */}
+      <div className="absolute inset-0 pointer-events-none overflow-hidden" aria-hidden="true">
+        <div className="absolute -top-[25%] -left-[15%] w-[500px] h-[500px] rounded-full bg-[#D4FF00] opacity-[0.05] blur-[160px]" />
+        <div className="absolute -bottom-[25%] -right-[15%] w-[500px] h-[500px] rounded-full bg-[#378ADD] opacity-[0.06] blur-[160px]" />
+      </div>
 
-      <main className="flex-1 flex flex-col relative px-5 sm:px-8 lg:px-12 xl:px-16 py-10 lg:py-16">
-        {/* Mobile brand */}
-        <div className="lg:hidden flex items-center justify-center gap-2 mb-10">
-          <Logo className="w-10 h-10" />
-          <span className="text-[19px] font-semibold tracking-tight">LeanIQA</span>
+      <div className="relative z-10 w-full max-w-[400px]">
+        {/* Brand mark */}
+        <div className="flex items-center justify-center gap-2.5 mb-6">
+          <Logo className="w-8 h-8" />
+          <span className="text-[17px] font-semibold tracking-tight">LeanIQA</span>
         </div>
 
-        {/* Form area */}
-        <div className="flex-1 flex items-center justify-center">
-          <div className="w-full max-w-[420px]">
-            {/* Heading */}
-            <div className="mb-8">
-              <h1 className="text-[26px] sm:text-[28px] font-semibold tracking-tight mb-2">
-                Sign in
-              </h1>
-              <p className="text-[14px] text-white/55">
-                Choose how you&apos;d like to continue.
-              </p>
-            </div>
+        {/* Card */}
+        <div className="rounded-[24px] border border-white/[0.06] bg-white/[0.02] backdrop-blur-xl p-6 shadow-[0_24px_64px_-16px_rgba(0,0,0,0.6)]">
+          {/* Header */}
+          <div className="mb-5">
+            <h1 className="text-[22px] font-semibold tracking-tight text-white mb-1">
+              Sign in
+            </h1>
+            <p className="text-[13px] text-white/50 leading-relaxed">
+              Choose how you&apos;d like to continue.
+            </p>
+          </div>
 
-            {/* Callback error banner */}
-            <AnimatePresence>
-              {callbackError && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0, marginBottom: 0 }}
-                  animate={{ opacity: 1, height: 'auto', marginBottom: 20 }}
-                  exit={{ opacity: 0, height: 0, marginBottom: 0 }}
-                  className="rounded-2xl border border-[rgba(255,77,28,0.3)] bg-[rgba(255,77,28,0.08)] p-4 text-left"
+          {/* Callback error banner */}
+          <AnimatePresence initial={false}>
+            {callbackError && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="overflow-hidden"
+              >
+                <div
+                  className="mb-4 rounded-2xl border border-[rgba(255,77,28,0.3)] bg-[rgba(255,77,28,0.08)] p-3.5"
                   role="alert"
                 >
                   <div className="flex gap-3">
-                    <AlertTriangle className="w-5 h-5 text-[#FF4D1C] shrink-0 mt-0.5" />
+                    <AlertTriangle className="w-4 h-4 text-[#FF4D1C] shrink-0 mt-0.5" />
                     <div className="flex-1 min-w-0">
-                      <div className="text-[14px] font-semibold text-white leading-snug mb-1.5">
+                      <div className="text-[13px] font-semibold text-white leading-snug mb-1">
                         {callbackErrorCode === 'identity_already_exists'
                           ? 'Google account already linked'
                           : callbackErrorCode === 'email_exists'
                           ? 'Email already registered'
                           : 'Sign-in error'}
                       </div>
-                      <p className="text-[13px] text-white/70 leading-relaxed">
+                      <p className="text-[12px] text-white/70 leading-relaxed">
                         {callbackError}
                       </p>
                       {callbackErrorCode === 'identity_already_exists' && (
@@ -227,7 +232,7 @@ export function AuthPage() {
                             setCallbackErrorCode(null);
                             handleOAuthLogin('google');
                           }}
-                          className="mt-3 px-4 py-2 rounded-full bg-[#D4FF00] text-black text-[13px] font-semibold transition-opacity hover:opacity-90"
+                          className="mt-2.5 px-3 py-1.5 rounded-full bg-[#D4FF00] text-black text-[12px] font-semibold hover:opacity-90"
                         >
                           Sign in with Google
                         </button>
@@ -240,57 +245,66 @@ export function AuthPage() {
                         setCallbackErrorCode(null);
                       }}
                       aria-label="Dismiss"
-                      className="w-6 h-6 rounded-full flex items-center justify-center text-white/50 hover:text-white shrink-0"
+                      className="w-5 h-5 rounded-full flex items-center justify-center text-white/50 hover:text-white shrink-0 -mt-0.5"
                     >
-                      <X size={14} />
+                      <X size={12} />
                     </button>
                   </div>
-                </motion.div>
-              )}
-            </AnimatePresence>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-            {/* Google — first class */}
-            <motion.button
-              whileHover={hover.subtle}
-              whileTap={tap.scale}
-              onClick={() => handleOAuthLogin('google')}
-              disabled={loading}
-              className="w-full h-[48px] rounded-full bg-[rgba(255,255,255,0.04)] border border-[rgba(255,255,255,0.08)] hover:bg-[rgba(255,255,255,0.06)] text-white font-semibold text-[15px] flex items-center justify-center gap-3 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-            >
-              <GoogleIcon className="w-5 h-5 shrink-0" />
-              Continue with Google
-            </motion.button>
+          {/* Google — white primary */}
+          <motion.button
+            whileHover={hover.subtle}
+            whileTap={tap.scale}
+            onClick={() => handleOAuthLogin('google')}
+            disabled={loading}
+            className="w-full h-11 rounded-full bg-white text-black font-semibold text-[14px] flex items-center justify-center gap-2.5 hover:bg-white/90 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            <GoogleIcon className="w-[18px] h-[18px] shrink-0" />
+            Continue with Google
+          </motion.button>
 
-            {/* Suggestion banner */}
-            <AnimatePresence>
-              {showEmailSuggestion && (
-                <motion.div
-                  initial={{ opacity: 0, height: 0, marginTop: 0 }}
-                  animate={{ opacity: 1, height: 'auto', marginTop: 16 }}
-                  exit={{ opacity: 0, height: 0, marginTop: 0 }}
-                  className="rounded-2xl border border-[rgba(212,255,0,0.25)] bg-[rgba(212,255,0,0.08)] p-3 text-[13px] text-[#D4FF00] text-center font-medium"
-                >
+          {/* Suggestion banner */}
+          <AnimatePresence initial={false}>
+            {showEmailSuggestion && (
+              <motion.div
+                initial={{ opacity: 0, height: 0 }}
+                animate={{ opacity: 1, height: 'auto' }}
+                exit={{ opacity: 0, height: 0 }}
+                className="overflow-hidden"
+              >
+                <div className="mt-3 rounded-xl border border-[rgba(212,255,0,0.25)] bg-[rgba(212,255,0,0.08)] p-2.5 text-[12px] text-[#D4FF00] text-center font-medium leading-snug">
                   Having trouble with Google? Try email below.
-                </motion.div>
-              )}
-            </AnimatePresence>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
-            {/* Divider */}
-            <div className="flex items-center gap-3 my-6">
-              <div className="flex-1 h-px bg-[rgba(255,255,255,0.08)]" />
-              <span className="text-[11px] font-medium text-white/35 uppercase tracking-wider">
-                or
-              </span>
-              <div className="flex-1 h-px bg-[rgba(255,255,255,0.08)]" />
-            </div>
+          {/* Divider */}
+          <div className="flex items-center gap-3 my-4">
+            <div className="flex-1 h-px bg-white/[0.08]" />
+            <span className="text-[10px] font-semibold text-white/35 uppercase tracking-[0.15em]">or</span>
+            <div className="flex-1 h-px bg-white/[0.08]" />
+          </div>
 
-            {/* Email form / OTP-sent */}
+          {/* Email form / OTP-sent */}
+          <AnimatePresence mode="wait" initial={false}>
             {!isOtpSent ? (
-              <form onSubmit={handleEmailLogin} className="space-y-3">
+              <motion.form
+                key="email-form"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                onSubmit={handleEmailLogin}
+                className="space-y-2.5"
+              >
                 <div>
                   <label
                     htmlFor="email-input"
-                    className="block text-[13px] font-medium text-white/70 mb-1.5"
+                    className="block text-[12px] font-medium text-white/60 mb-1.5"
                   >
                     Email address
                   </label>
@@ -303,7 +317,7 @@ export function AuthPage() {
                     disabled={loading}
                     autoComplete="email"
                     inputMode="email"
-                    className="input-apple w-full min-h-[48px]"
+                    className="input-apple w-full min-h-[44px]"
                     required
                   />
                 </div>
@@ -312,31 +326,33 @@ export function AuthPage() {
                   whileTap={tap.scale}
                   type="submit"
                   disabled={loading || !email.trim()}
-                  className="btn-primary w-full min-h-[48px] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                  className="btn-primary w-full min-h-[44px] disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2 text-[14px]"
                 >
                   {loading ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" />
-                      <span>Sending link…</span>
+                      Sending link…
                     </>
                   ) : (
                     'Continue with email'
                   )}
                 </motion.button>
-              </form>
+              </motion.form>
             ) : (
               <motion.div
-                initial={{ opacity: 0, scale: 0.95 }}
+                key="otp-sent"
+                initial={{ opacity: 0, scale: 0.96 }}
                 animate={{ opacity: 1, scale: 1 }}
-                className="rounded-2xl border border-[rgba(212,255,0,0.2)] bg-[rgba(212,255,0,0.04)] p-6 text-center"
+                exit={{ opacity: 0 }}
+                className="rounded-2xl border border-[rgba(212,255,0,0.2)] bg-[rgba(212,255,0,0.04)] p-5 text-center"
               >
-                <div className="w-12 h-12 rounded-full bg-[rgba(212,255,0,0.15)] flex items-center justify-center mx-auto mb-4">
-                  <Mail className="w-6 h-6 text-[#D4FF00]" />
+                <div className="w-11 h-11 rounded-full bg-[rgba(212,255,0,0.15)] flex items-center justify-center mx-auto mb-3">
+                  <Mail className="w-5 h-5 text-[#D4FF00]" />
                 </div>
-                <h3 className="text-[18px] font-semibold text-white mb-2 tracking-tight">
+                <h3 className="text-[16px] font-semibold text-white mb-1 tracking-tight">
                   Check your inbox
                 </h3>
-                <p className="text-[14px] text-white/60 leading-relaxed mb-5">
+                <p className="text-[13px] text-white/60 leading-relaxed mb-4">
                   We sent a sign-in link to
                   <br />
                   <span className="text-white font-medium break-all">{email}</span>
@@ -344,64 +360,68 @@ export function AuthPage() {
                 <button
                   type="button"
                   onClick={() => setIsOtpSent(false)}
-                  className="text-[14px] text-[#D4FF00] font-semibold hover:opacity-80 transition-opacity px-5 py-2.5 min-h-[44px] rounded-full bg-[rgba(212,255,0,0.1)]"
+                  className="text-[13px] text-[#D4FF00] font-semibold hover:opacity-80 transition-opacity px-4 py-2 min-h-[36px] rounded-full bg-[rgba(212,255,0,0.1)]"
                 >
                   Use a different email
                 </button>
               </motion.div>
             )}
+          </AnimatePresence>
 
-            {/* Guest — secondary path */}
-            <div className="mt-8 pt-6 border-t border-[rgba(255,255,255,0.06)]">
-              <button
-                type="button"
-                onClick={handleGuestSignIn}
-                disabled={!turnstileToken || guestLoading}
-                className="w-full h-[44px] rounded-full border border-[rgba(255,255,255,0.1)] text-white/80 hover:text-white hover:border-[rgba(255,255,255,0.2)] text-[14px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
-              >
-                {guestLoading ? 'Starting guest session…' : 'Continue as guest'}
-              </button>
-              <p className="text-[12px] text-white/40 text-center mt-2.5 leading-relaxed">
-                No account needed. Progress stays on this device.
-                <br />
-                Link Google or email anytime to back up your data.
-              </p>
-              {guestError && (
-                <p className="text-center text-[12px] text-red-400 mt-2">{guestError}</p>
-              )}
-            </div>
-
-            {/* Turnstile — invisible until challenge */}
-            <div className="flex justify-center pt-4">
-              <Turnstile
-                siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
-                options={{ appearance: 'interaction-only', theme: 'dark' }}
-                onSuccess={(token) => setTurnstileToken(token)}
-                onError={() => setTurnstileToken(null)}
-                onExpire={() => setTurnstileToken(null)}
-              />
-            </div>
+          {/* Divider */}
+          <div className="flex items-center gap-3 my-4">
+            <div className="flex-1 h-px bg-white/[0.08]" />
+            <span className="text-[10px] font-semibold text-white/35 uppercase tracking-[0.15em]">or</span>
+            <div className="flex-1 h-px bg-white/[0.08]" />
           </div>
+
+          {/* Guest — secondary */}
+          <button
+            type="button"
+            onClick={handleGuestSignIn}
+            disabled={!turnstileToken || guestLoading}
+            className="w-full min-h-[44px] rounded-full border border-white/[0.1] text-white/85 hover:text-white hover:border-white/20 text-[14px] font-medium transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            {guestLoading ? 'Starting guest session…' : 'Continue as guest'}
+          </button>
+          <p className="text-[11px] text-white/40 text-center mt-2 leading-relaxed">
+            No account needed. Progress stays on this device.
+          </p>
+          {guestError && (
+            <p className="text-center text-[12px] text-red-400 mt-2">{guestError}</p>
+          )}
+        </div>
+
+        {/* Turnstile — invisible until challenge */}
+        <div className="flex justify-center pt-3">
+          <Turnstile
+            siteKey={import.meta.env.VITE_TURNSTILE_SITE_KEY}
+            options={{ appearance: 'interaction-only', theme: 'dark' }}
+            onSuccess={(token) => setTurnstileToken(token)}
+            onError={() => setTurnstileToken(null)}
+            onExpire={() => setTurnstileToken(null)}
+          />
         </div>
 
         {/* Footer */}
-        <div className="mt-10 flex justify-center gap-2 text-[12px] font-medium text-white/35">
+        <div className="mt-4 flex justify-center items-center gap-1 text-[12px] font-medium text-white/35">
           <button
             type="button"
             onClick={() => navigate('/privacy')}
-            className="min-h-[44px] flex items-center px-3 hover:text-white/60 transition-colors"
+            className="min-h-[40px] flex items-center px-2.5 hover:text-white/60 transition-colors"
           >
-            Privacy Policy
+            Privacy
           </button>
+          <span className="text-white/15">·</span>
           <button
             type="button"
             onClick={() => navigate('/terms')}
-            className="min-h-[44px] flex items-center px-3 hover:text-white/60 transition-colors"
+            className="min-h-[40px] flex items-center px-2.5 hover:text-white/60 transition-colors"
           >
-            Terms of Service
+            Terms
           </button>
         </div>
-      </main>
+      </div>
     </motion.div>
   );
 }
