@@ -9,7 +9,6 @@ import { profileService } from '@/features/profile/services/profileService';
 import { weightService } from '../services/weightService';
 import { complianceService } from '@/features/reports/services/complianceService';
 import { motion } from "motion/react";
-import { cn } from "@/shared/utils/utils";
 import { EmptyState } from '@/shared/components/EmptyState';
 import { useNetworkConnectivity } from "@/shared/hooks/useNetworkConnectivity";
 import { ProgressSkeleton } from '@/shared/components/Skeletons';
@@ -31,7 +30,7 @@ export function ProgressPage() {
   const [hip, setHip] = useState('');
   const showAdvanced = useDashboardStore(s => s.temporaryPreferences.showAdvanced || false);
   const setShowAdvanced = (val: boolean) => useDashboardStore.getState().setTemporaryPreferences({ showAdvanced: val });
-  
+
   const navigate = useNavigate();
   const isOnline = useNetworkConnectivity();
   const queryClient = useQueryClient();
@@ -55,6 +54,8 @@ export function ProgressPage() {
     }
   }
 
+  // Kept for future use / rollback — the projection engine is pure and cheap;
+  // the roadmap section that consumed it has been removed from this page.
   const projections = calculateProjections({
     currentWeight,
     currentBf: goal?.current_bf || 25,
@@ -63,7 +64,8 @@ export function ProgressPage() {
     complianceScore: complianceScore || 80,
     actualPaceKgPerWeek: actualPace > 0 ? actualPace : undefined
   });
-  
+  void projections;
+
   const addWeightMutation = useMutation({
     mutationFn: async (val: number) => {
       let updates: any = {};
@@ -93,14 +95,14 @@ export function ProgressPage() {
     onMutate: async (val: number) => {
       await queryClient.cancelQueries({ queryKey: ['weightLogs'] });
       const previousWeightLogs = queryClient.getQueryData(['weightLogs']);
-      
+
       const newLog = {
         weight: val,
         date: getLocalDateString(new Date()),
         id: 'opt-' + Date.now(),
         _localOnly: typeof window !== 'undefined' && !navigator.onLine
       };
-      
+
       queryClient.setQueryData(['weightLogs'], (old: any) => {
         if (!old) return [newLog];
         const todayPrefix = newLog.date.substring(0, 10);
@@ -131,7 +133,7 @@ export function ProgressPage() {
         queryClient.invalidateQueries({ queryKey: ['weightLogs'] }),
         queryClient.invalidateQueries({ queryKey: ['profile'] }),
         queryClient.invalidateQueries({ queryKey: ['goal'] }),
-        complianceService.updateTodayScore().then(() => 
+        complianceService.updateTodayScore().then(() =>
           queryClient.invalidateQueries({ queryKey: ['complianceScore'] })
         ).catch(console.error)
       ]);
@@ -223,82 +225,82 @@ export function ProgressPage() {
           </div>
         )}
         <div className="flex gap-2">
-          <input 
-            type="number" 
-            value={weight} 
+          <input
+            type="number"
+            value={weight}
             onChange={(e) => {
               setWeight(e.target.value);
               setErrorMsg('');
-            }} 
+            }}
             onFocus={(e) => {
               const target = e.target;
               setTimeout(() => {
                 target.scrollIntoView({ behavior: 'smooth', block: 'center' });
               }, 300);
             }}
-            placeholder={`e.g. ${currentWeight} kg`} 
+            placeholder={`e.g. ${currentWeight} kg`}
             className="input-apple flex-1"
             disabled={addWeightMutation.isPending}
           />
-          <button 
-            onClick={() => handleLog(hasLoggedToday)} 
-            disabled={addWeightMutation.isPending || !weight} 
+          <button
+            onClick={() => handleLog(hasLoggedToday)}
+            disabled={addWeightMutation.isPending || !weight}
             className="btn-primary w-auto px-6 disabled:opacity-50"
           >
             {addWeightMutation.isPending ? '...' : (hasLoggedToday ? 'Update' : 'Log')}
           </button>
         </div>
-        
+
         <div className="mt-4">
-          <button 
-            onClick={() => setShowAdvanced(!showAdvanced)} 
+          <button
+            onClick={() => setShowAdvanced(!showAdvanced)}
             className="text-[12px] text-[#D4FF00] hover:underline bg-transparent border-none cursor-pointer p-0 font-medium opacity-80"
           >
             {showAdvanced ? 'Hide Measurements' : 'Update Body Measurements (Optional)'}
           </button>
-          
+
           {showAdvanced && (
             <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: 'auto' }} className="grid grid-cols-2 gap-3 mt-3 overflow-hidden">
-              <input 
-                type="number" 
-                value={waist} 
-                onChange={(e) => setWaist(e.target.value)} 
+              <input
+                type="number"
+                value={waist}
+                onChange={(e) => setWaist(e.target.value)}
                 onFocus={(e) => {
                   const target = e.target;
                   setTimeout(() => {
                     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
                   }, 300);
                 }}
-                placeholder={`Waist (cm)`} 
+                placeholder={`Waist (cm)`}
                 className="input-apple disabled:opacity-50"
                 disabled={addWeightMutation.isPending}
               />
-              <input 
-                type="number" 
-                value={neck} 
-                onChange={(e) => setNeck(e.target.value)} 
+              <input
+                type="number"
+                value={neck}
+                onChange={(e) => setNeck(e.target.value)}
                 onFocus={(e) => {
                   const target = e.target;
                   setTimeout(() => {
                     target.scrollIntoView({ behavior: 'smooth', block: 'center' });
                   }, 300);
                 }}
-                placeholder={`Neck (cm)`} 
+                placeholder={`Neck (cm)`}
                 className="input-apple disabled:opacity-50"
                 disabled={addWeightMutation.isPending}
               />
               {profile?.gender === 'Female' && (
-                <input 
-                  type="number" 
-                  value={hip} 
-                  onChange={(e) => setHip(e.target.value)} 
+                <input
+                  type="number"
+                  value={hip}
+                  onChange={(e) => setHip(e.target.value)}
                   onFocus={(e) => {
                     const target = e.target;
                     setTimeout(() => {
                       target.scrollIntoView({ behavior: 'smooth', block: 'center' });
                     }, 300);
                   }}
-                  placeholder={`Hip (cm)`} 
+                  placeholder={`Hip (cm)`}
                   className="col-span-2 input-apple disabled:opacity-50"
                   disabled={addWeightMutation.isPending}
                 />
@@ -331,20 +333,20 @@ export function ProgressPage() {
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(255,255,255,0.05)" />
-                <XAxis 
-                  dataKey="timestamp" 
-                  type="number" 
-                  scale="time" 
-                  domain={['dataMin', 'dataMax']} 
+                <XAxis
+                  dataKey="timestamp"
+                  type="number"
+                  scale="time"
+                  domain={['dataMin', 'dataMax']}
                   tickFormatter={(tick) => PROGRESS_DATE_FORMATTER.format(new Date(tick))}
-                  tick={{ fontSize: 10, fill: 'rgba(255,255,255,0.32)' }} 
-                  axisLine={false} 
-                  tickLine={false} 
+                  tick={{ fontSize: 10, fill: 'rgba(255,255,255,0.32)' }}
+                  axisLine={false}
+                  tickLine={false}
                   minTickGap={30}
                   dy={10}
                 />
                 <YAxis domain={['dataMin - 1', 'dataMax + 1']} tick={{ fontSize: 10, fill: 'rgba(255,255,255,0.32)' }} axisLine={false} tickLine={false} dx={-10} />
-                <Tooltip 
+                <Tooltip
                   labelFormatter={(val) => {
                     const d = chartData.find(c => c.timestamp === val);
                     return d ? d.name : PROGRESS_DATE_FORMATTER.format(new Date(val));
@@ -368,44 +370,6 @@ export function ProgressPage() {
           </div>
         )}
       </div>
-
-      {projections.length > 0 && (
-        <div className="card-base p-5 mb-10">
-          <div className="text-[13px] font-semibold text-white mb-6">Milestone Roadmap</div>
-          <div className="flex flex-col relative pb-2">
-            <div className="absolute left-[18px] top-[8px] bottom-[24px] w-[1px] bg-[rgba(255,255,255,0.1)]"></div>
-            {projections.map((p, i) => {
-              const isCompleted = p.status === 'completed';
-              return (
-                <motion.div initial={{ opacity: 0, x: -10 }} animate={{ opacity: 1, x: 0 }} transition={{ delay: i * 0.1 }} key={i} className="flex justify-between items-center py-3 relative z-10 pl-[42px]">
-                  <div className={cn("absolute left-[14px] w-[9px] h-[9px] rounded-full top-1/2 -translate-y-1/2", isCompleted ? 'bg-[#D4FF00] shadow-[0_0_8px_rgba(212,255,0,0.5)]' : 'border-[1.5px] border-[rgba(255,255,255,0.2)] bg-[#111113]')}></div>
-                  
-                  <div className="flex flex-col">
-                    <span className="text-[14px] font-medium text-white tracking-tight">{p.bfTarget}% BF</span>
-                    <span className="text-[13px] text-[rgba(235,235,245,0.5)] mt-0.5">~{p.estWeight.toFixed(1)} kg</span>
-                  </div>
-                  <div className="flex flex-col items-end">
-                    {isCompleted ? (
-                      <span className="badge-lime px-2 py-0.5 text-[10px]">Achieved</span>
-                    ) : (
-                      <>
-                        <span className="text-[13px] font-medium text-white tracking-tight">{p.date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
-                        <span className="text-[11px] text-[rgba(255,255,255,0.4)] mt-0.5">in {p.weeks} weeks</span>
-                      </>
-                    )}
-                  </div>
-                </motion.div>
-              );
-            })}
-          </div>
-          <div className="mt-4 pt-4 border-t border-[rgba(255,255,255,0.06)] text-[11px] text-[rgba(255,255,255,0.35)] text-center leading-relaxed">
-            {actualPace > 0 
-              ? `Projections based on your actual pace of ${actualPace.toFixed(2)} kg/wk lost.`
-              : `Based on current ${complianceScore.toFixed(0)}% compliance and ${(goal?.deficit_kcal || 500) * 7} kcal weekly deficit.`
-            }
-          </div>
-        </div>
-      )}
     </div>
   );
 }

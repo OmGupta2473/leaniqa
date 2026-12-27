@@ -1,0 +1,106 @@
+-- Free to join a gym. Only creating / owning a gym requires the ₹149/month
+-- plan (that path is gated separately by create-gym-subscription → Razorpay
+-- → attach_gym_subscription and by the owner console's own gym_billing
+-- checks). A joiner needs only: authenticated, non-anonymous, valid code,
+-- not already a member / pending, not the gym's admin, within rate limits.
+--
+-- What changed vs. the previous versions:
+--   • gym_current_user_can_join: dropped `gym_user_has_paid_tier(auth.uid())`.
+--     Now returns true for any authenticated user. The UI uses this to decide
+--     whether to show the join form. (It still allows an already-member or
+--     already-pending user to "can join" — those are caught by the guards
+--     inside submit_join_request, which is where they belong. Leaving them
+--     out of can_join keeps the read gate cheap and side-effect free.)
+--   • submit_join_request: removed the
+--     `if not public.gym_user_has_paid_tier(v_uid) then raise exception
+--     'plan_required'` guard. Every other guard and side effect is unchanged.
+--
+-- Rollback: re-run the old definitions with the `gym_user_has_paid_tier`
+-- checks restored (or run the old migration versions from git).
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- 1. gym_current_user_can_join — drop the paid-tier check
+-- ─────────────────────────────────────────────────────────────────────────
+create or replace function public.gym_current_user_can_join()
+returns boolean
+language sql
+stable
+security definer
+set search_path to 'public'
+as $function$
+  select auth.uid() is not null;
+$function$;
+
+-- ─────────────────────────────────────────────────────────────────────────
+-- 2. submit_join_request — drop the paid-tier check, keep everything else
+-- ─────────────────────────────────────────────────────────────────────────
+create or replace function public.submit_join_request(
+  p_code text,
+  p_share_name boolean,
+  p_share_meals boolean default false,
+  p_share_reports boolean default false,
+  p_share_body_stats boolean default false
+)
+returns uuid
+language plpgsql
+security definer
+set search_path to 'public'
+as $function$
+declare
+  v_uid uuid := auth.uid();
+  v_gym_id uuid;
+  v_attempts integer;
+  v_global_attempts integer;
+begin
+  if v_uid is null then raise exception 'not_authenticated'; end if;
+  if not coalesce(p_share_name, false) then raise exception 'name_consent_required'; end if;
+  -- Removed: `if not public.gym_user_has_paid_tier(v_uid) then raise exception 'plan_required'; end if;`
+  -- Joining a gym is free. The gym's own plan (the owner's ₹149/month) is
+  -- enforced by gym_is_active(v_gym_id) below — a paused gym cannot be joined.
+
+  update public.gym_members gm
+     set status = 'left',
+         left_at = coalesce(gm.left_at, now())
+   where gm.user_id = v_uid
+     and gm.status = 'active'
+     and gm.legacy
+     and gm.legacy_membership_until <= now();
+
+  -- Serialize failed attempts globally so concurrent invalid submissions
+  -- cannot pass the shared cap. This lock also protects the per-user count.
+  perform pg_advisory_xact_lock(hashtextextended('gym-join-code-rate-limit', 0));
+  delete from public.gym_join_attempts ja
+   where ja.attempted_at < now() - interval '1 hour';
+  select count(*) into v_attempts
+    from public.gym_join_attempts ja
+   where ja.user_id = v_uid
+     and ja.attempted_at > now() - interval '10 minutes';
+  if v_attempts >= 5 then raise exception 'code_rate_limited'; end if;
+  select count(*) into v_global_attempts
+    from public.gym_join_attempts ja
+   where ja.attempted_at > now() - interval '10 minutes';
+  if v_global_attempts >= 500 then raise exception 'code_rate_limited'; end if;
+
+  select g.id into v_gym_id
+    from public.gyms g
+   where upper(g.join_code) = upper(btrim(p_code))
+     and g.status = 'active';
+  if v_gym_id is null or not public.gym_is_active(v_gym_id) then
+    insert into public.gym_join_attempts(user_id) values (v_uid);
+    return null;
+  end if;
+  if public.is_gym_admin(v_gym_id, v_uid) then raise exception 'cannot_join_own_gym'; end if;
+  if exists(select 1 from public.gym_members gm where gm.user_id = v_uid and gm.status = 'active') then raise exception 'already_member'; end if;
+  if exists(select 1 from public.gym_join_requests jr where jr.user_id = v_uid and jr.status = 'pending') then raise exception 'request_pending'; end if;
+  perform 1 from public.gyms g where g.id = v_gym_id for update;
+  if (select count(*) from public.gym_join_requests jr where jr.gym_id = v_gym_id and jr.status = 'pending') >= 50 then raise exception 'gym_request_limit'; end if;
+  insert into public.gym_join_requests(gym_id, user_id, status, share_name, share_meals, share_reports, share_body_stats)
+   values(v_gym_id, v_uid, 'pending', p_share_name, p_share_meals, p_share_reports, p_share_body_stats)
+   returning id into v_gym_id;
+  insert into public.gym_consent_events(gym_id, user_id, actor_user_id, share_name, share_meals, share_reports, share_body_stats, source)
+   select jr.gym_id, v_uid, v_uid, jr.share_name, jr.share_meals, jr.share_reports, jr.share_body_stats, 'request'
+     from public.gym_join_requests jr
+    where jr.id = v_gym_id;
+  return v_gym_id;
+end;
+$function$;
