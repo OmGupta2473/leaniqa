@@ -91,7 +91,7 @@ export function useWorkoutMutations(weekStart: string) {
 
     try {
       await workoutService.addExercise(workoutDate, exerciseId);
-      await refetchDay();
+      void refetchDay();
     } catch (error) {
       setSessions(previous);
       throw error;
@@ -120,7 +120,7 @@ export function useWorkoutMutations(weekStart: string) {
 
     try {
       await workoutService.removeExercise(workoutDate, exerciseId);
-      await refetchDay();
+      void refetchDay();
     } catch (error) {
       setSessions(previous);
       throw error;
@@ -183,7 +183,7 @@ export function useWorkoutMutations(weekStart: string) {
         weightKg: input.weightKg,
         reps: input.reps,
       });
-      await refetchDay();
+      void refetchDay();
       return clientToken;
     } catch (error) {
       setSessions(previous);
@@ -247,7 +247,7 @@ export function useWorkoutMutations(weekStart: string) {
         weightKg: input.weightKg,
         reps: input.reps,
       });
-      await refetchDay();
+      void refetchDay();
     } catch (error) {
       setSessions(previous);
       throw error;
@@ -291,7 +291,7 @@ export function useWorkoutMutations(weekStart: string) {
 
     try {
       await workoutService.deleteSet(clientToken);
-      await refetchDay();
+      void refetchDay();
     } catch (error) {
       setSessions(previous);
       throw error;

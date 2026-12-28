@@ -11,6 +11,7 @@ interface BottomSheetProps {
   maxHeight?: string;
   manageFocus?: boolean;
   labelledBy?: string;
+  contentScroll?: boolean;
 }
 
 export function BottomSheet({
@@ -20,6 +21,7 @@ export function BottomSheet({
   maxHeight = '90dvh',
   manageFocus = false,
   labelledBy,
+  contentScroll = true,
 }: BottomSheetProps) {
   useScrollLock(isOpen);
   const sheetContentRef = useRef<HTMLDivElement>(null);
@@ -138,7 +140,9 @@ export function BottomSheet({
             />
             <div
               ref={sheetContentRef}
-              style={{ overflowY: 'auto', paddingBottom: '16px' }}
+              style={{ overflowY: contentScroll === false ? 'hidden' : 'auto',paddingBottom: '16px',...(contentScroll === false
+                  ? { display: 'flex', flexDirection: 'column', minHeight: 0 }
+                  : null), }}
             >
               {children}
             </div>

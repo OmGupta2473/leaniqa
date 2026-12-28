@@ -5,16 +5,23 @@ export interface MuscleDiagramProps {
   muscle: WorkoutMuscle;
   secondary?: readonly WorkoutMuscle[];
   size?: number;
+  /** Optional. Defaults to `size` (square). */
+  height?: number;
 }
 
-const PRIMARY_FILL = '#FF5C4D';
-const NEUTRAL_FILL = 'rgba(255,255,255,0.12)';
+const PRIMARY_FILL = '#FF453A';
+const PRIMARY_HALO = '#FF453A';
+const NEUTRAL_FILL = 'rgba(255,255,255,0.14)';
+const NEUTRAL_STROKE = 'rgba(255,255,255,0.22)';
+const SECONDARY_OPACITY = 0.45;
 
 type RegionDefinition = {
   id: WorkoutMuscle;
   view: MuscleView;
   d: string;
 };
+
+// (paths unchanged from the current file)
 
 const FRONT_REGIONS: readonly RegionDefinition[] = [
   { id: 'upper_chest', view: 'front', d: 'M34 43 C38 39 44 38 50 43 L50 51 C44 50 38 48 33 45 Z M66 43 C62 39 56 38 50 43 L50 51 C56 50 62 48 67 45 Z' },
@@ -54,66 +61,65 @@ export function MuscleDiagram({
   muscle,
   secondary = [],
   size = 120,
+  height,
 }: MuscleDiagramProps) {
   const view = getMuscleView(muscle);
   const regions = MUSCLE_REGIONS.filter((region) => region.view === view);
   const secondarySet = new Set<WorkoutMuscle>(secondary);
+  const svgHeight = height ?? size;
 
   return (
     <svg
       aria-hidden="true"
       focusable="false"
       width={size}
-      height={size}
+      height={svgHeight}
       viewBox="0 0 100 180"
+      preserveAspectRatio="xMidYMid meet"
       className="wk-muscle-diagram"
       data-view={view}
     >
-      <g opacity="1">
+      <g>
         <ellipse cx="50" cy="15" rx="10" ry="11" fill={NEUTRAL_FILL} />
         <path d="M40 25 C44 22 56 22 60 25 L66 31 C62 38 57 41 50 41 C43 41 38 38 34 31 Z" fill={NEUTRAL_FILL} />
-        {view === 'front' ? (
-          <>
-            <path d="M33 31 C27 31 21 38 18 52 L16 62 C16 74 18 84 20 92 C24 94 29 91 31 86 L36 48 Z" fill={NEUTRAL_FILL} />
-            <path d="M67 31 C73 31 79 38 82 52 L84 62 C84 74 82 84 80 92 C76 94 71 91 69 86 L64 48 Z" fill={NEUTRAL_FILL} />
-            <path d="M34 48 C39 42 61 42 66 48 C68 65 66 88 62 108 C58 112 42 112 38 108 C34 88 32 65 34 48 Z" fill={NEUTRAL_FILL} />
-            <path d="M38 107 C32 119 29 137 31 151 C36 154 41 151 43 145 C45 132 46 118 43 108 Z" fill={NEUTRAL_FILL} />
-            <path d="M62 107 C68 119 71 137 69 151 C64 154 59 151 57 145 C55 132 54 118 57 108 Z" fill={NEUTRAL_FILL} />
-            <path d="M31 149 C28 158 27 168 30 176 C34 178 40 175 43 169 L43 148 Z" fill={NEUTRAL_FILL} />
-            <path d="M69 149 C72 158 73 168 70 176 C66 178 60 175 57 169 L57 148 Z" fill={NEUTRAL_FILL} />
-          </>
-        ) : (
-          <>
-            <path d="M33 31 C27 31 21 38 18 52 L16 62 C16 74 18 84 20 92 C24 94 29 91 31 86 L36 48 Z" fill={NEUTRAL_FILL} />
-            <path d="M67 31 C73 31 79 38 82 52 L84 62 C84 74 82 84 80 92 C76 94 71 91 69 86 L64 48 Z" fill={NEUTRAL_FILL} />
-            <path d="M34 48 C39 42 61 42 66 48 C68 65 66 88 62 108 C58 112 42 112 38 108 C34 88 32 65 34 48 Z" fill={NEUTRAL_FILL} />
-            <path d="M38 107 C32 119 29 137 31 151 C36 154 41 151 43 145 C45 132 46 118 43 108 Z" fill={NEUTRAL_FILL} />
-            <path d="M62 107 C68 119 71 137 69 151 C64 154 59 151 57 145 C55 132 54 118 57 108 Z" fill={NEUTRAL_FILL} />
-            <path d="M31 149 C28 158 27 168 30 176 C34 178 40 175 43 169 L43 148 Z" fill={NEUTRAL_FILL} />
-            <path d="M69 149 C72 158 73 168 70 176 C66 178 60 175 57 169 L57 148 Z" fill={NEUTRAL_FILL} />
-          </>
-        )}
+        <path d="M33 31 C27 31 21 38 18 52 L16 62 C16 74 18 84 20 92 C24 94 29 91 31 86 L36 48 Z" fill={NEUTRAL_FILL} />
+        <path d="M67 31 C73 31 79 38 82 52 L84 62 C84 74 82 84 80 92 C76 94 71 91 69 86 L64 48 Z" fill={NEUTRAL_FILL} />
+        <path d="M34 48 C39 42 61 42 66 48 C68 65 66 88 62 108 C58 112 42 112 38 108 C34 88 32 65 34 48 Z" fill={NEUTRAL_FILL} />
+        <path d="M38 107 C32 119 29 137 31 151 C36 154 41 151 43 145 C45 132 46 118 43 108 Z" fill={NEUTRAL_FILL} />
+        <path d="M62 107 C68 119 71 137 69 151 C64 154 59 151 57 145 C55 132 54 118 57 108 Z" fill={NEUTRAL_FILL} />
+        <path d="M31 149 C28 158 27 168 30 176 C34 178 40 175 43 169 L43 148 Z" fill={NEUTRAL_FILL} />
+        <path d="M69 149 C72 158 73 168 70 176 C66 178 60 175 57 169 L57 148 Z" fill={NEUTRAL_FILL} />
       </g>
       {regions.map((region) => {
         const isPrimary = region.id === muscle;
         const isSecondary = secondarySet.has(region.id);
-        const fill = isPrimary
-          ? PRIMARY_FILL
-          : isSecondary
-            ? PRIMARY_FILL
-            : NEUTRAL_FILL;
-        const fillOpacity = isPrimary ? 1 : isSecondary ? 0.35 : 1;
+        const fill = isPrimary || isSecondary ? PRIMARY_FILL : NEUTRAL_FILL;
+        const fillOpacity = isPrimary ? 1 : isSecondary ? SECONDARY_OPACITY : 1;
+        const stroke = isPrimary || isSecondary ? PRIMARY_FILL : NEUTRAL_STROKE;
+        const strokeWidth = isPrimary ? 1.4 : isSecondary ? 0.9 : 0.7;
         return (
-          <path
-            key={region.id}
-            id={region.id}
-            d={region.d}
-            fill={fill}
-            fillOpacity={fillOpacity}
-            stroke="rgba(255,255,255,0.16)"
-            strokeWidth="0.7"
-            vectorEffect="non-scaling-stroke"
-          />
+          <g key={region.id}>
+            {isPrimary && (
+              <path
+                d={region.d}
+                fill="none"
+                stroke={PRIMARY_HALO}
+                strokeOpacity="0.35"
+                strokeWidth="3.5"
+                strokeLinejoin="round"
+                vectorEffect="non-scaling-stroke"
+              />
+            )}
+            <path
+              id={region.id}
+              d={region.d}
+              fill={fill}
+              fillOpacity={fillOpacity}
+              stroke={stroke}
+              strokeWidth={strokeWidth}
+              vectorEffect="non-scaling-stroke"
+            />
+          </g>
         );
       })}
     </svg>

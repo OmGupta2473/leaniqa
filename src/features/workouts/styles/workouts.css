@@ -744,4 +744,145 @@ button.wk-set-row {
 .wk-search:focus-within {
   border-color: rgba(212, 255, 0, 0.45);
   box-shadow: inset 0 0 0 1px rgba(212, 255, 0, 0.22);
+}/* Glass recipe — specular rim (standards §2.5) on the primary card surfaces. */
+.wk-week-strip::before,
+.wk-exercise-card::before,
+.wk-empty::before,
+.wk-error::before,
+.wk-loading::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.28),
+    rgba(255, 255, 255, 0.05) 30%,
+    rgba(255, 255, 255, 0.02) 62%,
+    rgba(255, 255, 255, 0.12)
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.wk-week-strip,
+.wk-exercise-card,
+.wk-empty,
+.wk-error,
+.wk-loading {
+  overflow: hidden;
+}
+
+/* Missing gap: the loaded wrapper was a plain motion.div with no spacing. */
+.wk-day-loaded {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+/* Add-exercise sheet: flex column fills the panel, list scrolls internally.
+   Height floor so an empty state doesn't collapse the sheet. */
+.wk-add-sheet {
+  min-height: 380px;
+  display: flex;
+  flex-direction: column;
+  padding: 4px 16px 0;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.wk-add-sheet > .wk-add-sheet-header,
+.wk-add-sheet > .wk-search,
+.wk-add-sheet > .wk-filter-block,
+.wk-add-sheet > .wk-offline {
+  flex-shrink: 0;
+}
+
+/* Single scroll: the list, not the sheet. */
+.wk-exercise-library {
+  flex: 1;
+  min-height: 0;
+  margin-top: 12px;
+  display: flex;
+  flex-direction: column;
+}
+
+.wk-exercise-list {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.wk-exercise-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.75);
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Clear button inside the search field */
+.wk-search-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.7);
+  flex-shrink: 0;
+}
+
+/* Set entry sheet inline error */
+.wk-set-error {
+  margin-top: 12px;
+  min-height: 44px;
+}
+
+/* Exercise row diagram is now taller (52 × 72) */
+.wk-exercise-row-icon {
+  width: 52px;
+  height: 72px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.035);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+/* Exercise card header diagram is now taller (64 × 80) */
+.wk-exercise-header {
+  min-height: 80px;
+}
+
+@media (max-width: 430px) {
+  .wk-exercise-header {
+    grid-template-columns: 56px 1fr 44px;
+    min-height: 80px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wk-day-loaded,
+  .wk-exercise-card,
+  .wk-exercise-list {
+    animation: none;
+    transition: none;
+  }
 }

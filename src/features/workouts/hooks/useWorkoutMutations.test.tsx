@@ -165,4 +165,34 @@ describe('useWorkoutMutations', () => {
       }),
     );
   });
+    it('resolves the mutation without awaiting the week refetch (stuck-saving fix)', async () => {
+    let resolveRefetch!: () => void;
+    const refetchSpy = vi.fn(
+      () => new Promise<void>((resolve) => { resolveRefetch = resolve; }),
+    );
+    m.addSet.mockResolvedValue('set-1');
+    const client = new QueryClient();
+    client.setQueryData(['workouts', 'week', '2026-12-28'], [session]);
+    // Override invalidateQueries with a promise that never resolves in this test.
+    const invalidate = vi.spyOn(client, 'invalidateQueries').mockImplementation(refetchSpy as never);
+
+    const { result } = renderHook(
+      () => useWorkoutMutations('2026-12-28'),
+      { wrapper: createWrapper(client) },
+    );
+
+    await act(async () => {
+      await result.current.addSet({
+        workoutDate: '2026-12-28',
+        exerciseId: 'exercise-1',
+        weightKg: 40,
+        reps: 8,
+      });
+    });
+
+    // The mutation resolved even though the refetch promise is still pending.
+    expect(m.addSet).toHaveBeenCalledTimes(1);
+    expect(invalidate).toHaveBeenCalled();
+    resolveRefetch(); // cleanup
+  });
 });

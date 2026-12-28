@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { ScalePicker } from './ScalePicker';
 
@@ -49,5 +49,29 @@ describe('ScalePicker integer-step compatibility', () => {
     expect(screen.getAllByText('40').length).toBeGreaterThan(0);
     // 20 kg is 40 in half-kg; tick "40" should be "20".
     expect(screen.getAllByText('20').length).toBeGreaterThan(0);
+  });
+    it('exposes slider role and keyboard handling', () => {
+    const onChange = vi.fn();
+    render(
+      <ScalePicker
+        value={50}
+        min={0}
+        max={100}
+        step={5}
+        onChange={onChange}
+        formatLabel={(v) => `${v} kg`}
+        label="Weight"
+      />,
+    );
+    const slider = screen.getByRole('slider', { name: 'Weight' });
+    expect(slider.getAttribute('aria-valuenow')).toBe('50');
+    fireEvent.keyDown(slider, { key: 'ArrowRight' });
+    expect(onChange).toHaveBeenCalledWith(55);
+    fireEvent.keyDown(slider, { key: 'ArrowLeft' });
+    expect(onChange).toHaveBeenCalledWith(45);
+    fireEvent.keyDown(slider, { key: 'Home' });
+    expect(onChange).toHaveBeenCalledWith(0);
+    fireEvent.keyDown(slider, { key: 'End' });
+    expect(onChange).toHaveBeenCalledWith(100);
   });
 });

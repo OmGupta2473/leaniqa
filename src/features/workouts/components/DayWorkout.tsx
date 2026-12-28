@@ -134,6 +134,7 @@ export function DayWorkout({
                     key={exercise.id}
                     exercise={exercise}
                     position={index + 1}
+                    index={index}
                     highlighted={highlightedExerciseId === exercise.exercise_id}
                     lastTime={lastTimes[exercise.exercise_id]}
                     readOnly={readOnly}

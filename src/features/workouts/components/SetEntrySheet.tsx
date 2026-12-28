@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Trash2, X } from 'lucide-react';
+import { AlertTriangle, Trash2, X } from 'lucide-react';
 import { MotionConfig } from 'motion/react';
 import { BottomSheet } from '@/shared/components/BottomSheet';
 import { ScalePicker } from '@/shared/components/ScalePicker';
@@ -31,6 +31,7 @@ export function SetEntrySheet({
 }: SetEntrySheetProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   // Bug 15: fallback chain.
   // editSet → previousSetToday → same setNumber from last session →
@@ -62,6 +63,7 @@ export function SetEntrySheet({
     setWeightHalfKg(Math.round(initialWeightKg * 2));
     setReps(initialReps);
     setSubmitting(false);
+    setError(null);
     window.setTimeout(() => closeButtonRef.current?.focus(), 0);
   }, [isOpen, initialWeightKg, initialReps]);
 
@@ -72,9 +74,12 @@ export function SetEntrySheet({
 
   const handleSave = async () => {
     if (submitting) return;
+    setError(null);
     setSubmitting(true);
     try {
       await onSave(weightKg, reps);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not save. Try again.');
     } finally {
       setSubmitting(false);
     }
@@ -82,14 +87,16 @@ export function SetEntrySheet({
 
   const handleDelete = async () => {
     if (!onDelete || submitting) return;
+    setError(null);
     setSubmitting(true);
     try {
       await onDelete();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not delete. Try again.');
     } finally {
       setSubmitting(false);
     }
   };
-
   return (
     <MotionConfig reducedMotion="user">
       <BottomSheet
@@ -132,6 +139,7 @@ export function SetEntrySheet({
                   `${(value / 2).toLocaleString('en-IN', { maximumFractionDigits: 1 })} kg`
                 }
                 formatTick={(value) => String(value / 2)}
+                label="Weight in kilograms"
               />
             </section>
             <section>
@@ -144,6 +152,7 @@ export function SetEntrySheet({
                 onChange={setReps}
                 formatLabel={(value) => `${value}`}
                 formatSubLabel={() => 'reps'}
+                label="Repetitions"
               />
             </section>
           </div>
@@ -159,6 +168,13 @@ export function SetEntrySheet({
                     : 'Ready to log.'}
             </p>
           )}
+          {error && (
+            <div className="wk-error wk-set-error" role="alert">
+              <AlertTriangle size={16} aria-hidden="true" />
+              <span>{error}</span>
+            </div>
+          )}
+
 
           <div className="wk-sheet-actions">
             {editSet && onDelete && (

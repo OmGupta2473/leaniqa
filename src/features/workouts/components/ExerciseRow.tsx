@@ -38,6 +38,7 @@ export function ExerciseRow({
           muscle={exercise.muscle}
           secondary={exercise.secondary_muscles}
           size={52}
+          height={72}
         />
       </span>
       <span className="wk-exercise-row-copy">

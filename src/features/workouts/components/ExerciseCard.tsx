@@ -13,6 +13,7 @@ export interface ExerciseCardProps {
   lastTime?: WorkoutLastTime | null;
   readOnly?: boolean;
   highlighted?: boolean;
+  index?: number;
   onEditSet: (exercise: WorkoutExercise, set: WorkoutSet) => void;
   onAddSet: (exercise: WorkoutExercise) => void;
   onRemoveExercise: (exercise: WorkoutExercise) => void;
@@ -24,6 +25,7 @@ function ExerciseCardImpl({
   lastTime,
   readOnly = false,
   highlighted = false,
+  index = 0,
   onEditSet,
   onAddSet,
   onRemoveExercise,
@@ -45,13 +47,17 @@ function ExerciseCardImpl({
         className={`wk-exercise-card${highlighted ? ' is-highlighted' : ''}`}
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={transitionFadeSlide}
+        transition={{
+          ...transitionFadeSlide,
+          delay: Math.min(index, 7) * 0.05,
+        }}
       >
         <header className="wk-exercise-header">
           <MuscleDiagram
             muscle={exercise.exercise.muscle}
             secondary={exercise.exercise.secondary_muscles}
             size={64}
+            height={80}
           />
           <div className="wk-exercise-title">
             <span>

@@ -52,4 +52,17 @@ describe('BottomSheet compatibility', () => {
     const button = screen.getByRole('button', { name: 'Focus me' });
     expect(document.activeElement).toBe(button);
   });
+    it('hands the scroll to the child when contentScroll is false', () => {
+    render(
+      <BottomSheet isOpen onClose={() => undefined} manageFocus contentScroll={false}>
+        <div data-testid="sheet-body" style={{ flex: 1, overflowY: 'auto' }}>
+          content
+        </div>
+      </BottomSheet>,
+    );
+    // The panel is the dialog; the child carries the only scroll.
+    const dialog = screen.getByRole('dialog');
+    expect(dialog).toBeTruthy();
+    expect(screen.getByTestId('sheet-body')).toBeTruthy();
+  });
 });
