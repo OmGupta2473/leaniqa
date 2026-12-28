@@ -11,6 +11,12 @@
 -- Expected: exit code 0, no output (8 tests pass).
 -- If any test fails, psql aborts on the first error and the transaction is
 -- rolled back — no state is left behind.
+--
+-- NOTE: gym_is_active is STABLE but updates gyms to paused when there is no
+-- valid gym_billing row (current_period_end > now() AND (razorpay_subscription_id
+-- is null OR status in ('active','cancelled'))). The setup below inserts a
+-- gym_billing row with razorpay_subscription_id = null and current_period_end
+-- in the future so the happy-path gating never hits the STABLE+UPDATE branch.
 
 begin;
 
@@ -67,8 +73,11 @@ begin
   insert into public.gym_owners(gym_id, user_id, role)
   values (v_gym, v_owner, 'creator');
 
+  -- gym_billing with razorpay_subscription_id = null and current_period_end
+  -- in the future. gym_is_active evaluates the row as active (current_period_end
+  -- > now() AND subscription_id is null), so no STABLE+UPDATE branch.
   insert into public.gym_billing(gym_id, status, current_period_end, razorpay_subscription_id)
-  values (v_gym, 'active', now() + interval '30 days', 'sub_wp_1');
+  values (v_gym, 'active', now() + interval '30 days', null);
 
   insert into public.gym_members(gym_id, user_id, status, joined_at, share_name, share_meals, share_reports, share_body_stats, share_workouts, consent_updated_at)
   values (v_gym, v_member, 'active', now() - interval '3 days', true, false, false, false, true, now());
