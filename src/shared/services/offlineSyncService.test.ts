@@ -9,7 +9,15 @@ class MemoryStorage implements Storage {
   removeItem(key: string): void { this.values.delete(key); }
   setItem(key: string, value: string): void { this.values.set(key, value); }
 }
-
+vi.mock('@/features/workouts/services/workoutService', () => ({
+  workoutService: {
+    addSet: vi.fn(),
+    editSet: vi.fn(),
+    deleteSet: vi.fn(),
+    addExercise: vi.fn(),
+    removeExercise: vi.fn(),
+  },
+}));
 vi.mock('@/features/nutrition/services/mealService', () => ({ mealService: { addMeal: vi.fn(), deleteMeal: vi.fn() } }));
 vi.mock('@/features/profile/services/profileService', () => ({ profileService: { upsertGoal: vi.fn(), updateProfile: vi.fn() } }));
 vi.mock('@/features/progress/services/weightService', () => ({ weightService: { addWeightLog: vi.fn() } }));
@@ -70,4 +78,37 @@ describe('offlineSyncService user scoping', () => {
     expect(storage.getItem(offlineQueueStorage.legacyPendingKey)).toBe(JSON.stringify([{ id: 'legacy' }]));
     expect(storage.getItem(offlineQueueStorage.keyForUser('user-a'))).toBeNull();
   });
+  describe('offlineSyncService workout collapse (bug 2)', () => {
+  it('delete-then-edit collapses to a single delete, not an edit resurrection', async () => {
+    const { offlineSyncService } = await loadService('user-a');
+    const { workoutService } = await import('@/features/workouts/services/workoutService');
+    (workoutService.deleteSet as ReturnType<typeof vi.fn>).mockResolvedValue(undefined);
+    (workoutService.editSet as ReturnType<typeof vi.fn>).mockResolvedValue('set-1');
+
+    offlineSyncService.enqueue({
+      type: 'DELETE_WORKOUT_SET',
+      payload: {
+        workout_date: '2026-12-28',
+        exercise_id: 'exercise-1',
+        client_token: 'tok-1',
+      },
+    });
+    offlineSyncService.enqueue({
+      type: 'EDIT_WORKOUT_SET',
+      payload: {
+        workout_date: '2026-12-28',
+        exercise_id: 'exercise-1',
+        client_token: 'tok-1',
+        weight_kg: 50,
+        reps: 8,
+      },
+    });
+
+    (navigator as { onLine: boolean }).onLine = true;
+    await offlineSyncService.flush();
+
+    expect(workoutService.deleteSet).toHaveBeenCalledTimes(1);
+    expect(workoutService.editSet).not.toHaveBeenCalled();
+  });
+});
 });

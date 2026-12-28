@@ -49,12 +49,11 @@ export interface GymWorkoutSessionRow {
   exercises: GymWorkoutExerciseRow[];
 }
 
+/** Bug 15: carry every set from the most recent prior session for this exercise. */
 export interface WorkoutLastTime {
   exerciseId: string;
   workoutDate: string;
-  weightKg: number;
-  reps: number;
-  setNumber: number;
+  sets: Array<{ setNumber: number; weightKg: number; reps: number }>;
 }
 
 interface GymWorkoutFlatRow {
@@ -80,15 +79,16 @@ interface GymWorkoutFlatRow {
 function mapOwnerError(error: { message?: string; code?: string }):
   WorkoutOwnerResult<never> {
   const message = (error.message ?? '').toLowerCase();
-  if (error.code === '0A000' || message.includes('gym_paused')) {
+  // Bug 11: narrow gym_paused to messages that actually say so, plus the
+  // specific 0A000 raised by gym_is_active's STABLE+UPDATE pattern.
+  if (message.includes('gym_paused')) {
+    return { ok: false, errorCode: 'gym_paused', message: 'Gym inactive' };
+  }
+  if (error.code === '0A000' && message.includes('non-volatile')) {
     return { ok: false, errorCode: 'gym_paused', message: 'Gym inactive' };
   }
   if (message.includes('member_not_sharing')) {
-    return {
-      ok: false,
-      errorCode: 'member_not_sharing',
-      message: 'Member has not shared workout data',
-    };
+    return { ok: false, errorCode: 'member_not_sharing', message: 'Member has not shared workout data' };
   }
   if (message.includes('invalid_window')) {
     return { ok: false, errorCode: 'invalid_window', message: 'Invalid workout window' };
@@ -116,7 +116,7 @@ function classifyWriteError(error: { code?: string; message?: string }): Error {
   if (error.code === '42501' || message.includes('row-level security')) {
     return new Error('This workout is not available to the signed-in account.');
   }
-  if (error.code === '0A000') {
+  if (error.code === '0A000' && message.includes('non-volatile')) {
     return new Error('This workout feature is unavailable right now.');
   }
   return new Error(error.message ?? 'Could not update workout.');
@@ -127,9 +127,7 @@ export const workoutService = {
     const userId = await authService.getUserId();
     const { data, error } = await supabase
       .from('workout_sessions')
-      .select(
-        'workout_date,workout_exercises(exercise_id,position)',
-      )
+      .select('workout_date,workout_exercises(exercise_id,position)')
       .eq('user_id', userId)
       .order('workout_date', { ascending: false })
       .limit(30);
@@ -153,6 +151,7 @@ export const workoutService = {
     }
     return ids;
   },
+
   async getLastWorkoutTimes(
     exerciseIds: string[],
     beforeDate: string,
@@ -166,13 +165,12 @@ export const workoutService = {
     const { data, error } = await supabase
       .from('workout_sessions')
       .select(
-        'workout_date,workout_exercises(id,exercise_id,workout_sets(set_number,weight_kg,reps,created_at))',
+        'workout_date,workout_exercises(exercise_id,workout_sets(set_number,weight_kg,reps,created_at))',
       )
       .eq('user_id', userId)
       .lt('workout_date', beforeDate)
       .order('workout_date', { ascending: false })
       .limit(30);
-
     if (error) throw classifyWriteError(error);
 
     const sessions = (data ?? []) as unknown as Array<{
@@ -196,20 +194,23 @@ export const workoutService = {
         ) continue;
         const sets = (exercise.workout_sets ?? [])
           .slice()
-          .sort((a, b) => a.set_number - b.set_number);
-        const set = sets[0];
-        if (!set) continue;
+          .sort((a, b) => a.set_number - b.set_number)
+          .map((s) => ({
+            setNumber: s.set_number,
+            weightKg: Number(s.weight_kg),
+            reps: s.reps,
+          }));
+        if (sets.length === 0) continue;
         result[exercise.exercise_id] = {
           exerciseId: exercise.exercise_id,
           workoutDate: session.workout_date,
-          weightKg: Number(set.weight_kg),
-          reps: set.reps,
-          setNumber: set.set_number,
+          sets,
         };
       }
     }
     return result;
   },
+
   async getExerciseLibrary(): Promise<WorkoutExerciseDefinition[]> {
     const { data, error } = await supabase
       .from('exercises')
@@ -261,7 +262,10 @@ export const workoutService = {
       updated_at: session.updated_at,
       exercises: (session.workout_exercises ?? [])
         .slice()
-        .sort((a, b) => a.position - b.position)
+        .sort((a, b) => {
+          if (a.position !== b.position) return a.position - b.position;
+          return a.created_at.localeCompare(b.created_at);
+        })
         .map((exercise) => ({
           id: exercise.id,
           session_id: exercise.session_id,
@@ -273,10 +277,7 @@ export const workoutService = {
           sets: (exercise.workout_sets ?? [])
             .slice()
             .sort((a, b) => a.set_number - b.set_number)
-            .map((set) => ({
-              ...set,
-              weight_kg: Number(set.weight_kg),
-            })),
+            .map((set) => ({ ...set, weight_kg: Number(set.weight_kg) })),
         })),
     }));
   },
@@ -304,20 +305,31 @@ export const workoutService = {
     return existing.id;
   },
 
-  async ensureExercise(
-    sessionId: string,
-    exerciseId: string,
-  ): Promise<string> {
+  /** Bug 4 + Bug 5: race-safe, real position. */
+  async ensureExercise(sessionId: string, exerciseId: string): Promise<string> {
     const userId = await authService.getUserId();
+
+    const { data: existing } = await supabase
+      .from('workout_exercises')
+      .select('id')
+      .eq('session_id', sessionId)
+      .eq('exercise_id', exerciseId)
+      .maybeSingle();
+    if (existing?.id) return existing.id;
+
+    const { data: maxPos } = await supabase
+      .from('workout_exercises')
+      .select('position')
+      .eq('session_id', sessionId)
+      .order('position', { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    const position = (maxPos?.position ?? 0) + 1;
+
     const { data, error } = await supabase
       .from('workout_exercises')
       .upsert(
-        {
-          session_id: sessionId,
-          user_id: userId,
-          exercise_id: exerciseId,
-          position: 1,
-        },
+        { session_id: sessionId, user_id: userId, exercise_id: exerciseId, position },
         { onConflict: 'session_id,exercise_id', ignoreDuplicates: true },
       )
       .select('id')
@@ -325,50 +337,56 @@ export const workoutService = {
     if (error) throw classifyWriteError(error);
     if (data?.id) return data.id;
 
-    const { data: existing, error: lookupError } = await supabase
+    const { data: after } = await supabase
       .from('workout_exercises')
       .select('id')
       .eq('session_id', sessionId)
       .eq('exercise_id', exerciseId)
       .maybeSingle();
-    if (lookupError) throw classifyWriteError(lookupError);
-    if (!existing?.id) throw new Error('Could not add exercise.');
-    return existing.id;
+    if (!after?.id) throw new Error('Could not add exercise.');
+    return after.id;
   },
 
   async addExercise(workoutDate: string, exerciseId: string): Promise<string> {
     const userId = await authService.getUserId();
     const sessionId = await this.ensureSession(userId, workoutDate);
 
-    const { data: duplicate } = await supabase
+    const { data: existing } = await supabase
       .from('workout_exercises')
       .select('id')
       .eq('session_id', sessionId)
       .eq('exercise_id', exerciseId)
       .maybeSingle();
-    if (duplicate?.id) return duplicate.id;
+    if (existing?.id) return existing.id;
 
-    const { data: exercises } = await supabase
+    const { data: maxPos } = await supabase
       .from('workout_exercises')
       .select('position')
       .eq('session_id', sessionId)
       .order('position', { ascending: false })
       .limit(1)
       .maybeSingle();
-    const position = (exercises?.position ?? 0) + 1;
+    const position = (maxPos?.position ?? 0) + 1;
 
     const { data, error } = await supabase
       .from('workout_exercises')
-      .insert({
-        session_id: sessionId,
-        user_id: userId,
-        exercise_id: exerciseId,
-        position,
-      })
+      .upsert(
+        { session_id: sessionId, user_id: userId, exercise_id: exerciseId, position },
+        { onConflict: 'session_id,exercise_id', ignoreDuplicates: true },
+      )
       .select('id')
-      .single();
+      .maybeSingle();
     if (error) throw classifyWriteError(error);
-    return data.id;
+    if (data?.id) return data.id;
+
+    const { data: after } = await supabase
+      .from('workout_exercises')
+      .select('id')
+      .eq('session_id', sessionId)
+      .eq('exercise_id', exerciseId)
+      .maybeSingle();
+    if (!after?.id) throw new Error('Could not add exercise.');
+    return after.id;
   },
 
   async removeExercise(workoutDate: string, exerciseId: string): Promise<void> {
@@ -389,6 +407,7 @@ export const workoutService = {
     if (error) throw classifyWriteError(error);
   },
 
+  /** Bug 1: retry once with fresh max+1 on a set_number unique collision. */
   async addSet(input: {
     workoutDate: string;
     exerciseId: string;
@@ -400,31 +419,50 @@ export const workoutService = {
     const sessionId = await this.ensureSession(userId, input.workoutDate);
     const workoutExerciseId = await this.ensureExercise(sessionId, input.exerciseId);
 
-    const { data: sets, error: setLookupError } = await supabase
-      .from('workout_sets')
-      .select('set_number')
-      .eq('workout_exercise_id', workoutExerciseId)
-      .order('set_number', { ascending: false })
-      .limit(1)
-      .maybeSingle();
-    if (setLookupError) throw classifyWriteError(setLookupError);
-    const setNumber = (sets?.set_number ?? 0) + 1;
+    const nextSetNumber = async (): Promise<number> => {
+      const { data } = await supabase
+        .from('workout_sets')
+        .select('set_number')
+        .eq('workout_exercise_id', workoutExerciseId)
+        .order('set_number', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      return (data?.set_number ?? 0) + 1;
+    };
 
-    const { data, error } = await supabase
-      .from('workout_sets')
-      .upsert(
-        {
-          workout_exercise_id: workoutExerciseId,
-          user_id: userId,
-          set_number: setNumber,
-          weight_kg: input.weightKg,
-          reps: input.reps,
-          client_token: input.clientToken,
-        },
-        { onConflict: 'client_token', ignoreDuplicates: true },
-      )
-      .select('id')
-      .maybeSingle();
+    const attempt = async (setNumber: number) =>
+      supabase
+        .from('workout_sets')
+        .upsert(
+          {
+            workout_exercise_id: workoutExerciseId,
+            user_id: userId,
+            set_number: setNumber,
+            weight_kg: input.weightKg,
+            reps: input.reps,
+            client_token: input.clientToken,
+          },
+          { onConflict: 'client_token', ignoreDuplicates: true },
+        )
+        .select('id')
+        .maybeSingle();
+
+    let setNumber = await nextSetNumber();
+    let { data, error } = await attempt(setNumber);
+
+    if (error?.code === '23505') {
+      // Distinguish idempotent hit (client_token) from set_number race.
+      const { data: byToken } = await supabase
+        .from('workout_sets')
+        .select('id')
+        .eq('client_token', input.clientToken)
+        .maybeSingle();
+      if (byToken?.id) return byToken.id;
+
+      setNumber = await nextSetNumber();
+      ({ data, error } = await attempt(setNumber));
+    }
+
     if (error) throw classifyWriteError(error);
     if (data?.id) return data.id;
 
@@ -437,39 +475,72 @@ export const workoutService = {
     return existing.id;
   },
 
+  /**
+   * Bug 3: upsert-by-client-token. If the token isn't found but a setId is
+   * given (online edit of a legacy row), update by id. If only a token is
+   * given (offline flush of a collapsed add), insert via addSet.
+   */
   async editSet(input: {
     workoutDate: string;
     exerciseId: string;
-    clientToken: string;
+    clientToken?: string;
+    setId?: string;
     weightKg: number;
     reps: number;
   }): Promise<string> {
     const userId = await authService.getUserId();
-    const { data: existing } = await supabase
-      .from('workout_sets')
-      .select('id,set_number')
-      .eq('client_token', input.clientToken)
-      .maybeSingle();
 
-    if (existing?.id) {
-      const { data, error } = await supabase
+    if (input.clientToken) {
+      const { data: existing } = await supabase
         .from('workout_sets')
-        .update({ weight_kg: input.weightKg, reps: input.reps })
-        .eq('id', existing.id)
-        .eq('user_id', userId)
         .select('id')
-        .single();
-      if (error) throw classifyWriteError(error);
-      return data.id;
+        .eq('client_token', input.clientToken)
+        .maybeSingle();
+      if (existing?.id) {
+        const { data, error } = await supabase
+          .from('workout_sets')
+          .update({ weight_kg: input.weightKg, reps: input.reps })
+          .eq('id', existing.id)
+          .eq('user_id', userId)
+          .select('id')
+          .single();
+        if (error) throw classifyWriteError(error);
+        return data.id;
+      }
     }
 
-    return this.addSet({
-      workoutDate: input.workoutDate,
-      exerciseId: input.exerciseId,
-      clientToken: input.clientToken,
-      weightKg: input.weightKg,
-      reps: input.reps,
-    });
+    if (input.setId) {
+      const { data: existing } = await supabase
+        .from('workout_sets')
+        .select('id')
+        .eq('id', input.setId)
+        .eq('user_id', userId)
+        .maybeSingle();
+      if (existing?.id) {
+        const { data, error } = await supabase
+          .from('workout_sets')
+          .update({ weight_kg: input.weightKg, reps: input.reps })
+          .eq('id', existing.id)
+          .eq('user_id', userId)
+          .select('id')
+          .single();
+        if (error) throw classifyWriteError(error);
+        return data.id;
+      }
+    }
+
+    // Not found but we have a client_token → offline flush of a fresh add.
+    if (input.clientToken) {
+      return this.addSet({
+        workoutDate: input.workoutDate,
+        exerciseId: input.exerciseId,
+        clientToken: input.clientToken,
+        weightKg: input.weightKg,
+        reps: input.reps,
+      });
+    }
+
+    throw new Error('This set cannot be edited safely.');
   },
 
   async deleteSet(clientToken: string): Promise<void> {
@@ -532,6 +603,17 @@ export const workoutService = {
         reps: row.reps,
         setCreatedAt: row.set_created_at,
       });
+    }
+
+    // Bug 6: deterministic ordering for exercises and sets.
+    for (const session of sessions.values()) {
+      session.exercises.sort((a, b) => a.position - b.position);
+      for (const exercise of session.exercises) {
+        exercise.sets.sort((a, b) => {
+          if (a.setNumber !== b.setNumber) return a.setNumber - b.setNumber;
+          return a.setCreatedAt.localeCompare(b.setCreatedAt);
+        });
+      }
     }
 
     return {

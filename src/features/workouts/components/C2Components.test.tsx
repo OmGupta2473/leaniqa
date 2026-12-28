@@ -77,7 +77,11 @@ describe('C2 workout components', () => {
       <ExerciseCard
         exercise={exercise}
         position={1}
-        lastTime={{ exerciseId: 'exercise-1', workoutDate: '2026-12-21', weightKg: 40, reps: 8, setNumber: 1 }}
+              lastTime={{
+        exerciseId: 'exercise-1',
+        workoutDate: '2026-12-21',
+        sets: [{ setNumber: 1, weightKg: 40, reps: 8 }],
+      }}
         onEditSet={() => undefined}
         onAddSet={() => undefined}
         onRemoveExercise={() => undefined}

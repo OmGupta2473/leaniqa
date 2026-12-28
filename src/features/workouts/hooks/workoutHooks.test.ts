@@ -53,15 +53,17 @@ describe('workout hooks', () => {
       '2026-12-28',
     ) as unknown as Record<string, unknown>;
     expect(options.queryKey).toEqual([
-      'workouts',
+      'ownerWorkouts',
       'member',
       'gym-1',
       'member-1',
       '2026-12-22',
       '2026-12-28',
     ]);
-    expect(options.staleTime).toBe(60_000);
+    expect(options.staleTime).toBe(300_000);
     expect(options.refetchOnWindowFocus).toBe(false);
+    expect(options.refetchOnMount).toBe(false);
+    expect(options.refetchOnReconnect).toBe(false);
   });
 
   it('batches last-time lookups under one stable query', () => {

@@ -8,6 +8,7 @@ import { gymOwnerService, type GymMember } from '../services/gymOwnerService';
 import { StatusPill } from '../components/console/StatusPill';
 import { useNetworkConnectivity } from '@/shared/hooks/useNetworkConnectivity';
 import { haptics } from '@/shared/utils/haptics';
+import { RefreshCw } from 'lucide-react';
 import { transitionFadeSlide } from '@/features/reports/components/motion';
 import { MemberMealsView } from './member/MemberMealsView';
 import { MemberWeeklyView } from './member/MemberWeeklyView';
@@ -219,8 +220,9 @@ export function GymOwnerMemberDetailPage() {
                     selectedDate={workoutDate}
                     weekStart={workoutWeekStart}
                     today={workoutToday}
+                    joinDate={joinDate}
                     result={memberWorkouts.data}
-                    loading={memberWorkouts.isLoading}
+                    loading={memberWorkouts.isLoading || memberWorkouts.isFetching}
                     error={
                       memberWorkouts.isError
                         ? 'Could not load workouts.'
@@ -266,6 +268,7 @@ function MemberWorkoutsView({
   selectedDate,
   weekStart,
   today,
+  joinDate,
   result,
   loading,
   error,
@@ -279,7 +282,11 @@ function MemberWorkoutsView({
   selectedDate: string;
   weekStart: string;
   today: string;
-  result: { ok: true; data?: GymWorkoutSessionRow[]; errorCode?: string } | { ok: false; errorCode?: string; message?: string } | undefined;
+  joinDate: string;
+  result:
+    | { ok: true; data?: GymWorkoutSessionRow[]; errorCode?: string }
+    | { ok: false; errorCode?: string; message?: string }
+    | undefined;
   loading: boolean;
   error: string | null;
   onSelectDate: (date: string) => void;
@@ -302,6 +309,20 @@ function MemberWorkoutsView({
         <div className="gym-error" role="alert">
           <div className="gym-empty-title">Gym paused</div>
           <div className="gym-empty-body">Workout data is hidden while this gym is paused.</div>
+        </div>
+      </SectionCard>
+    );
+  }
+    // Bug 7: distinct "before they joined" state, separate from "no logs".
+  if (selectedDate < joinDate) {
+    return (
+      <SectionCard>
+        <div className="gym-locked">
+          <div className="gym-empty-title">Before they joined</div>
+          <div className="gym-empty-body">
+            This member joined on {joinDate}. Workouts logged after that date
+            will show here.
+          </div>
         </div>
       </SectionCard>
     );
@@ -384,12 +405,26 @@ function MemberWorkoutsView({
 
   return (
     <div className="wk-owner-workouts">
+      <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>
+        <button
+          type="button"
+          className="gym-secondary-btn"
+          onClick={onRetry}
+          disabled={loading}
+          aria-busy={loading}
+        >
+          <RefreshCw size={14} aria-hidden="true" />
+          <span style={{ marginLeft: 6 }}>
+            {loading ? 'Refreshing…' : 'Refresh'}
+          </span>
+        </button>
+      </div>
       <WeekStrip
         weekStart={weekStart}
         selectedDate={selectedDate}
         today={today}
         loggedDates={loggedDates}
-        canGoPrevious
+        canGoPrevious={getWorkoutWeekDays(weekStart)[0] >= joinDate}
         canGoNext={getWorkoutWeekDays(weekStart)[6] < today}
         onPreviousWeek={onPreviousWeek}
         onNextWeek={onNextWeek}
@@ -419,8 +454,8 @@ function LockedState({ member }: { member: GymMember }) {
     !member.isActive && !member.shareMealData
       ? 'access_ended_and_no_consent'
       : !member.isActive
-      ? 'access_ended'
-      : 'no_consent';
+        ? 'access_ended'
+        : 'no_consent';
 
   const title =
     reason === 'no_consent'
@@ -431,8 +466,8 @@ function LockedState({ member }: { member: GymMember }) {
     reason === 'no_consent'
       ? 'You can see this member redeemed a code, but meal data is only visible when they enable gym sharing from their Profile.'
       : reason === 'access_ended'
-      ? `This member's gym access ended on ${formatDate(member.membershipUntil)}. Meal data is not available.`
-      : `This member's gym access ended on ${formatDate(member.membershipUntil)} and they have not consented to share meal data.`;
+        ? `This member's gym access ended on ${formatDate(member.membershipUntil)}. Meal data is not available.`
+        : `This member's gym access ended on ${formatDate(member.membershipUntil)} and they have not consented to share meal data.`;
 
   return (
     <motion.div

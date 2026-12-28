@@ -1,5 +1,5 @@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
-import { motion, MotionConfig } from 'motion/react';
+import { LayoutGroup, motion, MotionConfig } from 'motion/react';
 import { springTap, transitionFadeSlide } from '@/features/reports/components/motion';
 import { getWorkoutWeekDays, getWorkoutWeekLabel } from '../utils/weekDates';
 import '../styles/workouts.css';
@@ -71,33 +71,60 @@ export function WeekStrip({
           </button>
         </div>
 
-        <div className="wk-week-days" role="tablist" aria-label="Days">
-          {days.map((date) => {
-            const [, , dayNumber] = date.split('-');
-            const future = date > today;
-            const selected = date === selectedDate;
-            const [year, month, day] = date.split('-').map(Number);
-            const label = weekday.format(new Date(year, month - 1, day));
-            return (
-              <motion.button
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-label={`${label} ${dayNumber}`}
-                key={date}
-                className={`wk-day-chip${selected ? ' is-selected' : ''}${future ? ' is-future' : ''}${date === today ? ' is-today' : ''}`}
-                disabled={future}
-                onClick={() => onSelectDate(date)}
-                whileTap={{ scale: 0.97 }}
-                transition={springTap}
-              >
-                <span className="wk-day-label">{label}</span>
-                <span className="wk-day-number">{Number(dayNumber)}</span>
-                {logged.has(date) && <span className="wk-day-dot" aria-label="Workout logged" />}
-              </motion.button>
-            );
-          })}
-        </div>
+        <LayoutGroup id={`wk-week-${weekStart}`}>
+          <div className="wk-week-days" role="tablist" aria-label="Days">
+            {days.map((date) => {
+              const [, , dayNumber] = date.split('-');
+              const future = date > today;
+              const selected = date === selectedDate;
+              const [year, month, day] = date.split('-').map(Number);
+              const label = weekday.format(new Date(year, month - 1, day));
+              return (
+                <motion.button
+                  type="button"
+                  role="tab"
+                  aria-selected={selected}
+                  aria-label={`${label} ${dayNumber}`}
+                  key={date}
+                  className={`wk-day-chip${selected ? ' is-selected' : ''}${future ? ' is-future' : ''}${date === today ? ' is-today' : ''}`}
+                  disabled={future}
+                  onClick={() => onSelectDate(date)}
+                  whileTap={{ scale: 0.97 }}
+                  transition={springTap}
+                >
+                  {selected && (
+                    <motion.span
+                      layoutId="wk-selected-pill"
+                      aria-hidden="true"
+                      style={{
+                        position: 'absolute',
+                        inset: 0,
+                        borderRadius: 16,
+                        background: 'rgba(212,255,0,.10)',
+                        border: '1px solid rgba(212,255,0,.35)',
+                        zIndex: 0,
+                      }}
+                      transition={{ type: 'spring', stiffness: 380, damping: 32 }}
+                    />
+                  )}
+                  <span className="wk-day-label" style={{ position: 'relative', zIndex: 1 }}>
+                    {label}
+                  </span>
+                  <span className="wk-day-number" style={{ position: 'relative', zIndex: 1 }}>
+                    {Number(dayNumber)}
+                  </span>
+                  {logged.has(date) && (
+                    <span
+                      className="wk-day-dot"
+                      aria-label="Workout logged"
+                      style={{ zIndex: 1 }}
+                    />
+                  )}
+                </motion.button>
+              );
+            })}
+          </div>
+        </LayoutGroup>
       </motion.section>
     </MotionConfig>
   );

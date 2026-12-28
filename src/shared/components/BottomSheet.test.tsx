@@ -28,4 +28,28 @@ describe('BottomSheet compatibility', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledOnce();
   });
+    it('focuses the panel itself on open when manageFocus is on, never an input', () => {
+    render(
+      <BottomSheet isOpen onClose={() => undefined} manageFocus labelledBy="test-title">
+        <h2 id="test-title">Sheet</h2>
+        <input aria-label="Search" />
+        <button type="button">Close</button>
+      </BottomSheet>,
+    );
+    const active = document.activeElement as HTMLElement;
+    expect(active?.getAttribute('role')).toBe('dialog');
+    expect(active?.tagName).not.toBe('INPUT');
+  });
+
+  it('does not re-focus when focus is already inside the panel', () => {
+    render(
+      <BottomSheet isOpen onClose={() => undefined} manageFocus>
+        <button type="button" autoFocus>
+          Focus me
+        </button>
+      </BottomSheet>,
+    );
+    const button = screen.getByRole('button', { name: 'Focus me' });
+    expect(document.activeElement).toBe(button);
+  });
 });

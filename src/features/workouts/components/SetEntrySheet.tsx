@@ -14,8 +14,8 @@ export interface SetEntrySheetProps {
   previousSetToday?: WorkoutSet | null;
   lastTime?: WorkoutLastTime | null;
   onClose: () => void;
-  onSave: (weightKg: number, reps: number) => void;
-  onDelete?: () => void;
+  onSave: (weightKg: number, reps: number) => Promise<void> | void;
+  onDelete?: () => Promise<void> | void;
 }
 
 export function SetEntrySheet({
@@ -30,17 +30,30 @@ export function SetEntrySheet({
   onDelete,
 }: SetEntrySheetProps) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const source = editSet ?? previousSetToday ?? lastTime;
+  const [submitting, setSubmitting] = useState(false);
+
+  // Bug 15: fallback chain.
+  // editSet → previousSetToday → same setNumber from last session →
+  // last set of that session → 20 kg x 10.
+  const lastTimeDefault = (() => {
+    if (!lastTime || lastTime.sets.length === 0) return null;
+    return (
+      lastTime.sets.find((s) => s.setNumber === setNumber) ??
+      lastTime.sets[lastTime.sets.length - 1]
+    );
+  })();
+
   const initialWeightKg =
     editSet?.weight_kg ??
     previousSetToday?.weight_kg ??
-    lastTime?.weightKg ??
+    lastTimeDefault?.weightKg ??
     20;
   const initialReps =
     editSet?.reps ??
     previousSetToday?.reps ??
-    lastTime?.reps ??
+    lastTimeDefault?.reps ??
     10;
+
   const [weightHalfKg, setWeightHalfKg] = useState(Math.round(initialWeightKg * 2));
   const [reps, setReps] = useState(initialReps);
 
@@ -48,11 +61,34 @@ export function SetEntrySheet({
     if (!isOpen) return;
     setWeightHalfKg(Math.round(initialWeightKg * 2));
     setReps(initialReps);
+    setSubmitting(false);
     window.setTimeout(() => closeButtonRef.current?.focus(), 0);
   }, [isOpen, initialWeightKg, initialReps]);
 
   const weightKg = weightHalfKg / 2;
   const title = editSet ? `Edit set ${setNumber}` : `Set ${setNumber}`;
+
+  const source = editSet ?? previousSetToday ?? lastTimeDefault;
+
+  const handleSave = async () => {
+    if (submitting) return;
+    setSubmitting(true);
+    try {
+      await onSave(weightKg, reps);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!onDelete || submitting) return;
+    setSubmitting(true);
+    try {
+      await onDelete();
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   return (
     <MotionConfig reducedMotion="user">
@@ -67,7 +103,9 @@ export function SetEntrySheet({
           <header className="wk-sheet-header">
             <div>
               <span className="wk-sheet-label">Exercise set</span>
-              <h2 id="wk-set-sheet-title" className="wk-sheet-title">{title}</h2>
+              <h2 id="wk-set-sheet-title" className="wk-sheet-title">
+                {title}
+              </h2>
               <p className="wk-sheet-exercise">{exerciseName}</p>
             </div>
             <button
@@ -90,7 +128,10 @@ export function SetEntrySheet({
                 max={600}
                 step={1}
                 onChange={setWeightHalfKg}
-                formatLabel={(value) => `${(value / 2).toLocaleString('en-IN', { maximumFractionDigits: 1 })} kg`}
+                formatLabel={(value) =>
+                  `${(value / 2).toLocaleString('en-IN', { maximumFractionDigits: 1 })} kg`
+                }
+                formatTick={(value) => String(value / 2)}
               />
             </section>
             <section>
@@ -113,15 +154,21 @@ export function SetEntrySheet({
                 ? 'Editing the existing set.'
                 : previousSetToday
                   ? 'Using the previous set from today.'
-                  : lastTime
-                    ? 'Using the matching set from your last session.'
+                  : lastTimeDefault
+                    ? `Using set ${lastTimeDefault.setNumber} from your last session.`
                     : 'Ready to log.'}
             </p>
           )}
 
           <div className="wk-sheet-actions">
             {editSet && onDelete && (
-              <button type="button" className="wk-delete-button" onClick={onDelete}>
+              <button
+                type="button"
+                className="wk-delete-button"
+                onClick={handleDelete}
+                disabled={submitting}
+                aria-busy={submitting}
+              >
                 <Trash2 size={18} aria-hidden="true" />
                 Delete
               </button>
@@ -129,9 +176,11 @@ export function SetEntrySheet({
             <button
               type="button"
               className="wk-primary-button"
-              onClick={() => onSave(weightKg, reps)}
+              onClick={handleSave}
+              disabled={submitting}
+              aria-busy={submitting}
             >
-              Save
+              {submitting ? 'Saving…' : 'Save'}
             </button>
           </div>
         </div>

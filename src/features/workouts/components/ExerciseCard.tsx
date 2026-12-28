@@ -1,5 +1,6 @@
+import { memo } from 'react';
 import { MoreVertical, Plus } from 'lucide-react';
-import { motion, MotionConfig } from 'motion/react';
+import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { springTap, transitionFadeSlide } from '@/features/reports/components/motion';
 import type { WorkoutExercise, WorkoutSet } from '../types';
 import type { WorkoutLastTime } from '../services/workoutService';
@@ -17,7 +18,7 @@ export interface ExerciseCardProps {
   onRemoveExercise: (exercise: WorkoutExercise) => void;
 }
 
-export function ExerciseCard({
+function ExerciseCardImpl({
   exercise,
   position,
   lastTime,
@@ -30,9 +31,13 @@ export function ExerciseCard({
   const rankedSets = exercise.sets
     .slice()
     .sort((a, b) => a.set_number - b.set_number);
-  const nextSetNumber = rankedSets.length > 0
-    ? rankedSets[rankedSets.length - 1].set_number + 1
-    : 1;
+  const nextSetNumber =
+    rankedSets.length > 0
+      ? rankedSets[rankedSets.length - 1].set_number + 1
+      : 1;
+
+  // Bug 15: "Last time" shows the first set of the last session.
+  const lastTimeFirst = lastTime?.sets[0] ?? null;
 
   return (
     <MotionConfig reducedMotion="user">
@@ -49,7 +54,9 @@ export function ExerciseCard({
             size={64}
           />
           <div className="wk-exercise-title">
-            <span>Exercise {position} : {exercise.exercise.name}</span>
+            <span>
+              Exercise {position} : {exercise.exercise.name}
+            </span>
           </div>
           {!readOnly && (
             <button
@@ -64,15 +71,25 @@ export function ExerciseCard({
         </header>
 
         <div className="wk-set-list">
-          {rankedSets.map((set, index) => (
-            <SetRow
-              key={set.id || set.client_token || `${set.set_number}`}
-              rank={index + 1}
-              set={set}
-              readOnly={readOnly}
-              onEdit={(selected) => onEditSet(exercise, selected)}
-            />
-          ))}
+          <AnimatePresence initial={false}>
+            {rankedSets.map((set, index) => (
+              <motion.div
+                key={set.id || set.client_token || `${set.set_number}`}
+                layout
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.18, ease: [0.4, 0, 0.2, 1] }}
+              >
+                <SetRow
+                  rank={index + 1}
+                  set={set}
+                  readOnly={readOnly}
+                  onEdit={(selected) => onEditSet(exercise, selected)}
+                />
+              </motion.div>
+            ))}
+          </AnimatePresence>
           {!readOnly && (
             <div className="wk-next-set">
               <span>Set {rankedSets.length + 1} :</span>
@@ -90,9 +107,13 @@ export function ExerciseCard({
           )}
         </div>
 
-        {lastTime && (
+        {lastTimeFirst && (
           <p className="wk-last-time">
-            Last time: {lastTime.weightKg.toLocaleString('en-IN', { maximumFractionDigits: 1 })} kg x {lastTime.reps}
+            Last time:{' '}
+            {lastTimeFirst.weightKg.toLocaleString('en-IN', {
+              maximumFractionDigits: 1,
+            })}{' '}
+            kg x {lastTimeFirst.reps}
           </p>
         )}
         <span className="wk-next-set-number" aria-hidden="true">
@@ -102,3 +123,5 @@ export function ExerciseCard({
     </MotionConfig>
   );
 }
+
+export const ExerciseCard = memo(ExerciseCardImpl);

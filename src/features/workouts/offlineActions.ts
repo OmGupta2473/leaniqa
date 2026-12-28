@@ -79,9 +79,19 @@ export function replayWorkoutSetActions(
 
     const payload = action.payload;
     const existing = byToken.get(payload.client_token);
+
+    // Duplicate ADD on an existing non-deleted set is idempotent.
     if (action.type === 'ADD_WORKOUT_SET' && existing && !existing.deleted) {
       continue;
     }
+
+    // Bug 2: an EDIT queued after a DELETE on the same token is stale — the
+    // user's intent is "this set is gone". Keep the token deleted so the
+    // flush calls deleteSet, not editSet (which would resurrect the row).
+    if (action.type === 'EDIT_WORKOUT_SET' && existing?.deleted) {
+      continue;
+    }
+
     byToken.set(payload.client_token, {
       workoutDate: payload.workout_date,
       exerciseId: payload.exercise_id,
