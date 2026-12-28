@@ -56,8 +56,14 @@ export function SetEntrySheet({
 
   return (
     <MotionConfig reducedMotion="user">
-      <BottomSheet isOpen={isOpen} onClose={onClose} maxHeight="82dvh">
-        <div className="wk-set-sheet" role="dialog" aria-modal="true" aria-labelledby="wk-set-sheet-title">
+      <BottomSheet
+        isOpen={isOpen}
+        onClose={onClose}
+        maxHeight="82dvh"
+        manageFocus
+        labelledBy="wk-set-sheet-title"
+      >
+        <div className="wk-set-sheet">
           <header className="wk-sheet-header">
             <div>
               <span className="wk-sheet-label">Exercise set</span>
