@@ -237,7 +237,23 @@ export const offlineSyncService = {
           if (typeof window !== 'undefined') {
             window.dispatchEvent(
               new CustomEvent('lean-iqa-offline-action-dropped', {
-                detail: { message: error.message },
+                detail: {
+                  message: error.message,
+                  workout_date:
+                    typeof action.payload === 'object' &&
+                    action.payload !== null &&
+                    'workout_date' in action.payload &&
+                    typeof action.payload.workout_date === 'string'
+                      ? action.payload.workout_date
+                      : undefined,
+                  exercise_id:
+                    typeof action.payload === 'object' &&
+                    action.payload !== null &&
+                    'exercise_id' in action.payload &&
+                    typeof action.payload.exercise_id === 'string'
+                      ? action.payload.exercise_id
+                      : undefined,
+                },
               }),
             );
           }

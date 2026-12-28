@@ -49,7 +49,9 @@ export function ScalePicker({
       if (item) {
         const scrollPos =
           item.offsetLeft - container.offsetWidth / 2 + item.offsetWidth / 2;
-        container.scrollTo({ left: scrollPos, behavior: 'smooth' });
+        if (typeof container.scrollTo === 'function') {
+          container.scrollTo({ left: scrollPos, behavior: 'smooth' });
+        }
       }
     }, 50);
     return () => clearTimeout(timer);
