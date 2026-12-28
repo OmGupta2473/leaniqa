@@ -3,8 +3,10 @@ import type {
   AddWorkoutSetPayload,
   DeleteWorkoutSetPayload,
   EditWorkoutSetPayload,
+  AddWorkoutExercisePayload,
+  RemoveWorkoutExercisePayload,
 } from '@/shared/services/offlineSyncService';
-import { replayWorkoutSetActions } from './offlineActions';
+import { replayWorkoutSetActions, replayWorkoutExerciseActions } from './offlineActions';
 
 describe('workout offline natural keys', () => {
   const add: AddWorkoutSetPayload = {
@@ -43,6 +45,23 @@ describe('workout offline natural keys', () => {
     expect(add).not.toHaveProperty('workout_exercise_id');
   });
 
+  it('replays ADD_WORKOUT_EXERCISE and REMOVE_WORKOUT_EXERCISE by natural keys', () => {
+    expect(replayWorkoutExerciseActions([
+      {
+        type: 'ADD_WORKOUT_EXERCISE',
+        payload: { workout_date: '2026-12-28', exercise_id: 'exercise-1' },
+      },
+      {
+        type: 'REMOVE_WORKOUT_EXERCISE',
+        payload: { workout_date: '2026-12-28', exercise_id: 'exercise-1' },
+      },
+    ])).toEqual([{
+      workoutDate: '2026-12-28',
+      exerciseId: 'exercise-1',
+      removed: true,
+    }]);
+  });
+
   it('replays duplicate ADD idempotently', () => {
     expect(replayWorkoutSetActions([
       { type: 'ADD_WORKOUT_SET', payload: add },
@@ -57,10 +76,19 @@ describe('workout offline natural keys', () => {
     ])[0]).toMatchObject({ weightKg: 42.5, reps: 10, deleted: false });
   });
 
-  it('replays DELETE and later ADD in queue order', () => {
+  it('delete-then-add leaves the set present in the final replay', () => {
     expect(replayWorkoutSetActions([
       { type: 'DELETE_WORKOUT_SET', payload: { workout_date: add.workout_date, exercise_id: add.exercise_id, client_token: add.client_token } },
       { type: 'ADD_WORKOUT_SET', payload: add },
     ])[0].deleted).toBe(false);
+  });
+
+  it('delete alone leaves the set deleted in the final replay', () => {
+    expect(replayWorkoutSetActions([
+      {
+        type: 'DELETE_WORKOUT_SET',
+        payload: { workout_date: add.workout_date, exercise_id: add.exercise_id, client_token: add.client_token },
+      },
+    ])[0].deleted).toBe(true);
   });
 });

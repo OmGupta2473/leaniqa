@@ -2,6 +2,8 @@ import type {
   AddWorkoutSetPayload,
   EditWorkoutSetPayload,
   DeleteWorkoutSetPayload,
+  AddWorkoutExercisePayload,
+  RemoveWorkoutExercisePayload,
 } from '@/shared/services/offlineSyncService';
 
 export type WorkoutSetOfflineAction =
@@ -16,6 +18,39 @@ export interface ReplayedWorkoutSet {
   weightKg: number;
   reps: number;
   deleted: boolean;
+}
+
+export type WorkoutExerciseOfflineAction =
+  | { type: 'ADD_WORKOUT_EXERCISE'; payload: AddWorkoutExercisePayload }
+  | { type: 'REMOVE_WORKOUT_EXERCISE'; payload: RemoveWorkoutExercisePayload };
+
+export function replayWorkoutExerciseActions(
+  actions: WorkoutExerciseOfflineAction[],
+): ReplayedWorkoutExercise[] {
+  const byExercise = new Map<string, ReplayedWorkoutExercise>();
+  for (const action of actions) {
+    const key = `${action.payload.workout_date}:${action.payload.exercise_id}`;
+    if (action.type === 'ADD_WORKOUT_EXERCISE') {
+      byExercise.set(key, {
+        workoutDate: action.payload.workout_date,
+        exerciseId: action.payload.exercise_id,
+        removed: false,
+      });
+    } else {
+      byExercise.set(key, {
+        workoutDate: action.payload.workout_date,
+        exerciseId: action.payload.exercise_id,
+        removed: true,
+      });
+    }
+  }
+  return Array.from(byExercise.values());
+}
+
+export interface ReplayedWorkoutExercise {
+  workoutDate: string;
+  exerciseId: string;
+  removed: boolean;
 }
 
 export function replayWorkoutSetActions(

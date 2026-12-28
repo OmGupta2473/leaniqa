@@ -49,6 +49,14 @@ export interface GymWorkoutSessionRow {
   exercises: GymWorkoutExerciseRow[];
 }
 
+export interface WorkoutLastTime {
+  exerciseId: string;
+  workoutDate: string;
+  weightKg: number;
+  reps: number;
+  setNumber: number;
+}
+
 interface GymWorkoutFlatRow {
   session_id: string;
   workout_date: string;
@@ -115,6 +123,63 @@ function classifyWriteError(error: { code?: string; message?: string }): Error {
 }
 
 export const workoutService = {
+  async getLastWorkoutTimes(
+    exerciseIds: string[],
+    beforeDate: string,
+  ): Promise<Record<string, WorkoutLastTime | null>> {
+    const userId = await authService.getUserId();
+    const uniqueIds = Array.from(new Set(exerciseIds));
+    const result: Record<string, WorkoutLastTime | null> = {};
+    for (const exerciseId of uniqueIds) result[exerciseId] = null;
+    if (uniqueIds.length === 0) return result;
+
+    const { data, error } = await supabase
+      .from('workout_sessions')
+      .select(
+        'workout_date,workout_exercises(id,exercise_id,workout_sets(set_number,weight_kg,reps,created_at))',
+      )
+      .eq('user_id', userId)
+      .lt('workout_date', beforeDate)
+      .order('workout_date', { ascending: false })
+      .limit(30);
+
+    if (error) throw classifyWriteError(error);
+
+    const sessions = (data ?? []) as unknown as Array<{
+      workout_date: string;
+      workout_exercises: Array<{
+        exercise_id: string;
+        workout_sets: Array<{
+          set_number: number;
+          weight_kg: number | string;
+          reps: number;
+          created_at: string;
+        }>;
+      }>;
+    }>;
+
+    for (const session of sessions) {
+      for (const exercise of session.workout_exercises ?? []) {
+        if (
+          !uniqueIds.includes(exercise.exercise_id) ||
+          result[exercise.exercise_id] !== null
+        ) continue;
+        const sets = (exercise.workout_sets ?? [])
+          .slice()
+          .sort((a, b) => a.set_number - b.set_number);
+        const set = sets[0];
+        if (!set) continue;
+        result[exercise.exercise_id] = {
+          exerciseId: exercise.exercise_id,
+          workoutDate: session.workout_date,
+          weightKg: Number(set.weight_kg),
+          reps: set.reps,
+          setNumber: set.set_number,
+        };
+      }
+    }
+    return result;
+  },
   async getExerciseLibrary(): Promise<WorkoutExerciseDefinition[]> {
     const { data, error } = await supabase
       .from('exercises')

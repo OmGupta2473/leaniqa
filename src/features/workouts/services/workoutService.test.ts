@@ -56,6 +56,44 @@ describe('workoutService exercise library', () => {
   });
 });
 
+describe('workoutService last-time lookup', () => {
+  it('fetches previous sessions in one batched query', async () => {
+    const limit = vi.fn(async () => ({
+      data: [{
+        workout_date: '2026-12-21',
+        workout_exercises: [{
+          exercise_id: 'exercise-1',
+          workout_sets: [{
+            set_number: 1,
+            weight_kg: '40.00',
+            reps: 8,
+            created_at: '2026-12-21T10:00:00Z',
+          }],
+        }],
+      }],
+      error: null,
+    }));
+    const order = vi.fn(() => ({ limit }));
+    const lt = vi.fn(() => ({ order }));
+    const eq = vi.fn(() => ({ lt }));
+    m.from.mockReturnValue({
+      select: vi.fn(() => ({ eq })),
+    });
+
+    const result = await workoutService.getLastWorkoutTimes(
+      ['exercise-1', 'exercise-2'],
+      '2026-12-28',
+    );
+    expect(m.from).toHaveBeenCalledWith('workout_sessions');
+    expect(result['exercise-1']).toMatchObject({
+      workoutDate: '2026-12-21',
+      weightKg: 40,
+      reps: 8,
+    });
+    expect(result['exercise-2']).toBeNull();
+  });
+});
+
 describe('workoutService gym owner workouts', () => {
   it('groups flat RPC rows into sessions, exercises and sets', async () => {
     m.rpc.mockResolvedValue({

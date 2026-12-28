@@ -12,11 +12,18 @@ vi.mock('@tanstack/react-query', async (importOriginal) => {
 import { useExerciseLibrary } from './useExerciseLibrary';
 import { useWorkoutWeek } from './useWorkoutWeek';
 import { selectWorkoutDay } from './useWorkoutDay';
+import { WORKOUT_LIBRARY_CACHE_VERSION } from '../constants/taxonomy';
+import { useMemberWorkouts } from './useMemberWorkouts';
+import { useLastWorkoutTimes } from './useLastWorkoutTimes';
 
 describe('workout hooks', () => {
   it('uses an immutable exercise-library query', () => {
     const options = useExerciseLibrary() as unknown as Record<string, unknown>;
-    expect(options.queryKey).toEqual(['workouts', 'exercises']);
+    expect(options.queryKey).toEqual([
+      'workouts',
+      'exercises',
+      WORKOUT_LIBRARY_CACHE_VERSION,
+    ]);
     expect(options.staleTime).toBe(Infinity);
   });
 
@@ -36,5 +43,38 @@ describe('workout hooks', () => {
       exercises: [],
     }], '2026-12-28');
     expect(day?.workout_date).toBe('2026-12-28');
+  });
+
+  it('fetches owner member workouts once per visible week', () => {
+    const options = useMemberWorkouts(
+      'gym-1',
+      'member-1',
+      '2026-12-22',
+      '2026-12-28',
+    ) as unknown as Record<string, unknown>;
+    expect(options.queryKey).toEqual([
+      'workouts',
+      'member',
+      'gym-1',
+      'member-1',
+      '2026-12-22',
+      '2026-12-28',
+    ]);
+    expect(options.staleTime).toBe(60_000);
+    expect(options.refetchOnWindowFocus).toBe(false);
+  });
+
+  it('batches last-time lookups under one stable query', () => {
+    const options = useLastWorkoutTimes(
+      ['exercise-2', 'exercise-1', 'exercise-1'],
+      '2026-12-28',
+    ) as unknown as Record<string, unknown>;
+    expect(options.queryKey).toEqual([
+      'workouts',
+      'last-times',
+      ['exercise-1', 'exercise-2'],
+      '2026-12-28',
+    ]);
+    expect(options.refetchOnWindowFocus).toBe(false);
   });
 });

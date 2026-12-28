@@ -4,6 +4,8 @@ import type {
   WorkoutMuscleGroup,
 } from '../types';
 
+export const WORKOUT_LIBRARY_CACHE_VERSION = '2026-12-28-v1';
+
 export const WORKOUT_MUSCLES: readonly WorkoutMuscle[] = [
   'upper_chest',
   'mid_chest',
