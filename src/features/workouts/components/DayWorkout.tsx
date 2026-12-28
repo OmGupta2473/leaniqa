@@ -17,6 +17,7 @@ export interface DayWorkoutProps {
   error?: string | null;
   offline?: boolean;
   highlightedExerciseId?: string | null;
+  readOnly?: boolean;
   onRetry: () => void;
   onRefetchDay?: (workoutDate: string) => void;
   onAddExercise: () => void;
@@ -33,6 +34,7 @@ export function DayWorkout({
   error = null,
   offline = false,
   highlightedExerciseId = null,
+  readOnly = false,
   onRetry,
   onRefetchDay,
   onAddExercise,
@@ -105,10 +107,12 @@ export function DayWorkout({
             </div>
             <h2>No workout logged</h2>
             <p>Add an exercise to start this workout.</p>
-            <button type="button" className="wk-primary-button" onClick={onAddExercise}>
-              <Plus size={18} aria-hidden="true" />
-              Add exercise
-            </button>
+            {!readOnly && (
+              <button type="button" className="wk-primary-button" onClick={onAddExercise}>
+                <Plus size={18} aria-hidden="true" />
+                Add exercise
+              </button>
+            )}
           </div>
         )}
         {!loading && !error && session && session.exercises.length > 0 && (
@@ -132,6 +136,7 @@ export function DayWorkout({
                     position={index + 1}
                     highlighted={highlightedExerciseId === exercise.exercise_id}
                     lastTime={lastTimes[exercise.exercise_id]}
+                    readOnly={readOnly}
                     onEditSet={(selectedExercise, set) =>
                       onEditSet(selectedExercise.exercise_id, set.id)}
                     onAddSet={(selectedExercise) =>
@@ -140,10 +145,12 @@ export function DayWorkout({
                       onRemoveExercise(selectedExercise.exercise_id)}
                   />
                 ))}
-              <button type="button" className="wk-secondary-button" onClick={onAddExercise}>
-                <Plus size={18} aria-hidden="true" />
-                Add another exercise
-              </button>
+              {!readOnly && (
+                <button type="button" className="wk-secondary-button" onClick={onAddExercise}>
+                  <Plus size={18} aria-hidden="true" />
+                  Add another exercise
+                </button>
+              )}
             </motion.div>
           </AnimatePresence>
         )}
