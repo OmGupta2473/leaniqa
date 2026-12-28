@@ -13,6 +13,8 @@ import {
   CreditCard,
   LogOut,
   User,
+  Dumbbell,
+  Activity,
 } from "lucide-react";
 import { supabase } from "@/shared/utils/supabase";
 import { useQueryClient } from "@tanstack/react-query";
@@ -24,25 +26,26 @@ import { preloadRoute } from '@/router/preload';
 const navItems = [
   { id: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
   { id: "/meals", icon: MessageSquare, label: "Meals", dot: true },
+  { id: "/gym", icon: Dumbbell, label: "Gym" },
+  { id: "/workouts", icon: Activity, label: "Workouts" },
   { id: "/reports", icon: FileBarChart, label: "Reports" },
 ];
 
 export function Sidebar({ className }: { className?: string }) {
   const navigate = useNavigate();
 
-
   const { hasCompletedOnboarding } = useHasCompletedOnboarding();
 
   return (
     <PerfProfiler id="Sidebar">
-      <nav aria-label="Main Navigation" 
+      <nav aria-label="Main Navigation"
       className={cn("flex flex-col h-full w-full overflow-hidden", className)}
       style={{
         background: 'var(--color-bg-raised)',
         borderRight: '0.5px solid rgba(255,255,255,0.06)'
       }}
     >
-      <div 
+      <div
         className="flex items-center gap-3 cursor-pointer transition-opacity hover:opacity-80"
         onClick={() => navigate('/dashboard')}
         style={{
@@ -51,7 +54,7 @@ export function Sidebar({ className }: { className?: string }) {
         }}
       >
         <Logo className="w-8 h-8 drop-shadow-[0_8px_32px_rgba(0,0,0,0.15)]" />
-        <span 
+        <span
           className="font-semibold"
           style={{
             fontSize: '18px',
@@ -65,7 +68,7 @@ export function Sidebar({ className }: { className?: string }) {
 
       <div className="flex flex-col gap-1 p-2 flex-1">
         <div className="overline px-5 pt-3 pb-1">Menu</div>
-        
+
         {navItems.map((item) => (
           <NavLink
             key={item.id}
@@ -86,7 +89,7 @@ export function Sidebar({ className }: { className?: string }) {
             {({ isActive }) => {
               const isItemDisabled = !hasCompletedOnboarding;
               return (
-                <div 
+                <div
                   className={cn(
                     "flex items-center gap-3 w-full transition-all duration-150 ease-in-out cursor-pointer",
                     isItemDisabled && "cursor-not-allowed opacity-50"
@@ -114,7 +117,7 @@ export function Sidebar({ className }: { className?: string }) {
                   <item.icon size={20} strokeWidth={2} className="shrink-0" />
                   <span className="text-[14px] font-medium tabular-nums">{item.label}</span>
                   {item.dot && (
-                    <span 
+                    <span
                       className="w-[6px] h-[6px] rounded-full absolute right-4"
                       style={{ background: '#D4FF00' }}
                     />
@@ -146,7 +149,7 @@ export function Sidebar({ className }: { className?: string }) {
           {({ isActive }) => {
               const isItemDisabled = !hasCompletedOnboarding;
               return (
-                <div 
+                <div
                   className={cn(
                     "flex items-center gap-3 w-full transition-all duration-150 ease-in-out cursor-pointer",
                     isItemDisabled && "cursor-not-allowed opacity-50"
@@ -193,7 +196,7 @@ export function Sidebar({ className }: { className?: string }) {
           {({ isActive }) => {
               const isItemDisabled = !hasCompletedOnboarding;
               return (
-                <div 
+                <div
                   className={cn(
                     "flex items-center gap-3 w-full transition-all duration-150 ease-in-out cursor-pointer",
                     isItemDisabled && "cursor-not-allowed opacity-50"
@@ -232,7 +235,7 @@ export function Sidebar({ className }: { className?: string }) {
           className="group relative border-none bg-transparent"
           style={{ display: 'flex' }}
         >
-          <div 
+          <div
             className="flex items-center gap-3 w-full transition-all duration-150 ease-in-out cursor-pointer"
             style={{
               height: '40px',

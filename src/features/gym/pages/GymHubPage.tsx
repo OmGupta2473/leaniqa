@@ -16,6 +16,7 @@ import {
   StatusChip,
   type StatusChipTone,
 } from '../components/ui';
+import { useTodayWorkoutSummary } from '@/features/workouts/hooks/useTodayWorkoutSummary';
 import '../styles/gymOwner.css';
 
 function ActionRow({
@@ -44,6 +45,54 @@ function ActionRow({
         aria-hidden="true"
       />
     </Link>
+  );
+}
+
+function WorkoutHeroCard() {
+  const summary = useTodayWorkoutSummary();
+  const isLoading = summary.isLoading;
+  const isError = summary.isError;
+  const data = summary.data;
+
+  const statusText = isLoading
+    ? 'Loading today\u2019s activity\u2026'
+    : isError
+      ? 'Couldn\u2019t load today\u2019s activity.'
+      : data?.hasWorkout
+        ? `${data.exerciseCount} ${data.exerciseCount === 1 ? 'exercise' : 'exercises'} \u00b7 ${data.setCount} ${data.setCount === 1 ? 'set' : 'sets'} logged today`
+        : 'No workout logged today.';
+
+  const statusClass = isLoading || !data?.hasWorkout
+    ? isError
+      ? 'gym-workout-hero-status is-error'
+      : 'gym-workout-hero-status is-empty'
+    : 'gym-workout-hero-status';
+
+  return (
+    <section
+      className="gym-workout-hero"
+      aria-labelledby="gym-workout-hero-title"
+    >
+      <div className="gym-workout-hero-head">
+        <span className="gym-workout-hero-icon" aria-hidden="true">
+          <Dumbbell size={22} />
+        </span>
+        <div className="gym-workout-hero-copy">
+          <h2 id="gym-workout-hero-title" className="gym-workout-hero-title">
+            Track Workout Progress
+          </h2>
+          <p className="gym-workout-hero-desc">
+            Log exercises, sets, weights and reps.
+          </p>
+        </div>
+      </div>
+      <p className={statusClass} role="status" aria-live="polite">
+        {statusText}
+      </p>
+      <Link to="/workouts" className="gym-primary-btn gym-workout-hero-cta">
+        Open workouts
+      </Link>
+    </section>
   );
 }
 
@@ -83,6 +132,9 @@ export function GymHubPage() {
           <p className="gym-caption">Start a gym or manage your membership.</p>
         </header>
 
+        {/* Hero at the very top for every user state */}
+        <WorkoutHeroCard />
+
         {(owned.isLoading || member.isLoading || eligibility.isLoading) && (
           <div aria-label="Loading gym" aria-busy="true">
             <SkeletonRows count={2} />
@@ -109,10 +161,7 @@ export function GymHubPage() {
         )}
 
         {owned.data?.ok && (
-          <section
-            className="gym-stack"
-            aria-label="Gyms you manage"
-          >
+          <section className="gym-stack" aria-label="Gyms you manage">
             {owned.data.data.map((gym) => {
               const billing = gymBillingPresentation(gym);
               const tone: StatusChipTone =
@@ -152,10 +201,7 @@ export function GymHubPage() {
                           </span>
                           {gym.current_period_end && (
                             <>
-                              <span
-                                className="gym-hub-dot"
-                                aria-hidden="true"
-                              >
+                              <span className="gym-hub-dot" aria-hidden="true">
                                 ·
                               </span>
                               <span className="gym-caption">
@@ -179,16 +225,7 @@ export function GymHubPage() {
               );
             })}
 
-            <section
-              className="gym-action-group"
-              aria-label="Gym actions"
-            >
-              <ActionRow
-                to="/workouts"
-                icon={<Dumbbell size={20} />}
-                title="Track Workout Progress"
-                description="Log exercises, sets, weights and reps."
-              />
+            <section className="gym-action-group" aria-label="Gym actions">
               <ActionRow
                 to="/gym/create"
                 icon={<Plus size={20} />}
@@ -213,15 +250,6 @@ export function GymHubPage() {
                 )}
             </section>
           </section>
-        )}
-
-        {member.data?.ok && member.data.data.length > 0 && (
-          <ActionRow
-            to="/workouts"
-            icon={<Dumbbell size={20} />}
-            title="Track Workout Progress"
-            description="Log exercises, sets, weights and reps."
-          />
         )}
 
         {member.data?.ok &&
@@ -266,24 +294,6 @@ export function GymHubPage() {
           member.data?.ok &&
           member.data.data.length === 0 && (
             <section className="gym-grid-two">
-              <Link
-                to="/workouts"
-                className="gym-glass gym-hub-action-card"
-                style={{ textDecoration: 'none' }}
-              >
-                <span className="gym-hub-action-card-icon" aria-hidden="true">
-                  <Dumbbell size={22} />
-                </span>
-                <span className="gym-hub-action-card-title">
-                  Track Workout Progress
-                </span>
-                <span className="gym-hub-action-card-desc">
-                  Log exercises, sets, weights and reps.
-                </span>
-                <span className="gym-primary-btn gym-hub-action-card-cta">
-                  Open workouts
-                </span>
-              </Link>
               <Link
                 to="/gym/create"
                 className="gym-glass gym-hub-action-card"
