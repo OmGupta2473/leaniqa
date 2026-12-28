@@ -1,6 +1,7 @@
 import { mealService } from '@/features/nutrition/services/mealService';
 import { profileService } from '@/features/profile/services/profileService';
 import { weightService } from '@/features/progress/services/weightService';
+import { workoutService } from '@/features/workouts/services/workoutService';
 import { queryClient } from '@/app/query/queryClient';
 import { devLog, devWarn } from '@/shared/utils/logger';
 import { getSessionUserId } from '@/shared/utils/sessionUser';
@@ -9,11 +10,50 @@ const LEGACY_QUEUE_KEY = 'LEANIQA_OFFLINE_QUEUE';
 const QUEUE_KEY_PREFIX = `${LEGACY_QUEUE_KEY}:`;
 const LEGACY_PENDING_QUEUE_KEY = `${QUEUE_KEY_PREFIX}legacy-pending`;
 
+export interface WorkoutOfflinePayloadBase {
+  workout_date: string;
+  exercise_id: string;
+}
+
+export interface AddWorkoutExercisePayload extends WorkoutOfflinePayloadBase {}
+
+export interface RemoveWorkoutExercisePayload extends WorkoutOfflinePayloadBase {}
+
+export interface AddWorkoutSetPayload extends WorkoutOfflinePayloadBase {
+  client_token: string;
+  weight_kg: number;
+  reps: number;
+}
+
+export interface EditWorkoutSetPayload extends WorkoutOfflinePayloadBase {
+  client_token: string;
+  weight_kg: number;
+  reps: number;
+}
+
+export interface DeleteWorkoutSetPayload {
+  workout_date: string;
+  exercise_id: string;
+  client_token: string;
+}
+
+export type WorkoutOfflineActionType =
+  | 'ADD_WORKOUT_EXERCISE'
+  | 'REMOVE_WORKOUT_EXERCISE'
+  | 'ADD_WORKOUT_SET'
+  | 'EDIT_WORKOUT_SET'
+  | 'DELETE_WORKOUT_SET';
+
 interface OfflineAction {
   id: string;
   user_id: string;
-  type: 'ADD_MEAL' | 'SAVE_GOAL' | 'DELETE_MEAL' | 'ADD_WEIGHT';
-  payload: any;
+  type:
+    | 'ADD_MEAL'
+    | 'SAVE_GOAL'
+    | 'DELETE_MEAL'
+    | 'ADD_WEIGHT'
+    | WorkoutOfflineActionType;
+  payload: unknown;
   timestamp: number;
 }
 
@@ -121,27 +161,86 @@ export const offlineSyncService = {
     for (const action of queue) {
       try {
         if (action.type === 'ADD_MEAL') {
-          await mealService.addMeal(action.payload);
+          await mealService.addMeal(action.payload as Parameters<typeof mealService.addMeal>[0]);
         } else if (action.type === 'SAVE_GOAL') {
-          await profileService.upsertGoal(action.payload);
+          await profileService.upsertGoal(action.payload as Parameters<typeof profileService.upsertGoal>[0]);
         } else if (action.type === 'DELETE_MEAL') {
-          await mealService.deleteMeal(action.payload);
+          await mealService.deleteMeal(action.payload as string);
         } else if (action.type === 'ADD_WEIGHT') {
-          if (action.payload.updates) {
-                await profileService.updateProfile(action.payload.updates);
+          const payload = action.payload as {
+            weight: number;
+            date: string;
+            updates?: Parameters<typeof profileService.updateProfile>[0];
+            showAdvanced?: boolean;
+          };
+          if (payload.updates) {
+            await profileService.updateProfile(payload.updates);
           }
-          await weightService.addWeightLog({ weight: action.payload.weight, date: action.payload.date }, action.payload.showAdvanced);
+          await weightService.addWeightLog(
+            { weight: payload.weight, date: payload.date },
+            payload.showAdvanced,
+          );
+        } else if (action.type === 'ADD_WORKOUT_EXERCISE') {
+          const payload = action.payload as AddWorkoutExercisePayload;
+          await workoutService.addExercise(payload.workout_date, payload.exercise_id);
+        } else if (action.type === 'REMOVE_WORKOUT_EXERCISE') {
+          const payload = action.payload as RemoveWorkoutExercisePayload;
+          await workoutService.removeExercise(payload.workout_date, payload.exercise_id);
+        } else if (action.type === 'ADD_WORKOUT_SET') {
+          const payload = action.payload as AddWorkoutSetPayload;
+          await workoutService.addSet({
+            workoutDate: payload.workout_date,
+            exerciseId: payload.exercise_id,
+            clientToken: payload.client_token,
+            weightKg: payload.weight_kg,
+            reps: payload.reps,
+          });
+        } else if (action.type === 'EDIT_WORKOUT_SET') {
+          const payload = action.payload as EditWorkoutSetPayload;
+          await workoutService.editSet({
+            workoutDate: payload.workout_date,
+            exerciseId: payload.exercise_id,
+            clientToken: payload.client_token,
+            weightKg: payload.weight_kg,
+            reps: payload.reps,
+          });
+        } else if (action.type === 'DELETE_WORKOUT_SET') {
+          const payload = action.payload as DeleteWorkoutSetPayload;
+          await workoutService.deleteSet(payload.client_token);
         }
-        // Add more actions here if needed
-      } catch (err: any) {
-        console.error('Failed to sync offline action:', action, err);
+      } catch (err: unknown) {
+        const error =
+          err instanceof Error
+            ? err
+            : typeof err === 'object' && err !== null
+              ? new Error(
+                  'message' in err && typeof err.message === 'string'
+                    ? err.message
+                    : 'Workout action failed',
+                )
+              : new Error('Workout action failed');
+        const status =
+          typeof err === 'object' && err !== null && 'status' in err
+            ? Number(err.status)
+            : undefined;
+        devWarn('Failed to sync offline action', { action, error: error.message });
         // Keep in queue if it's a network error
-        if ((err instanceof TypeError && err.message.includes('fetch')) || err?.message?.toLowerCase().includes('network') || err?.message?.toLowerCase().includes('failed to fetch')) {
+        if (
+          error.message.toLowerCase().includes('network') ||
+          error.message.toLowerCase().includes('failed to fetch') ||
+          error instanceof TypeError ||
+          status >= 500
+        ) {
           newQueue.push(action);
           hadNetworkError = true;
-        } else if (err?.status >= 500) {
-          newQueue.push(action);
-          hadNetworkError = true;
+        } else {
+          if (typeof window !== 'undefined') {
+            window.dispatchEvent(
+              new CustomEvent('lean-iqa-offline-action-dropped', {
+                detail: { message: error.message },
+              }),
+            );
+          }
         }
       }
     }
@@ -157,6 +256,7 @@ export const offlineSyncService = {
       // Re-fetch meals to show synced data
       queryClient.invalidateQueries({ queryKey: ['meals'] });
       queryClient.invalidateQueries({ queryKey: ['goal'] });
+      queryClient.invalidateQueries({ queryKey: ['workouts'] });
     }
 
     isSyncing = false;
