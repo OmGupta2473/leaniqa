@@ -23,6 +23,7 @@ describe('gymOwnerService.getMemberDetail', () => {
           redeemed_at: '2026-11-01T00:00:00Z',
           premium_until: '2026-12-01T00:00:00Z',
           share_meal_data: true,
+          share_workouts: true,
           share_name: true,
           consent_granted_at: '2026-11-01T00:00:00Z',
           consent_revoked_at: null,
@@ -45,6 +46,7 @@ describe('gymOwnerService.getMemberDetail', () => {
       name: 'Alice',
       hasMealAccess: true,
       isActive: true,
+      shareWorkouts: true,
     });
   });
 

@@ -36,6 +36,7 @@ export interface GymMember {
    */
   membershipUntil: string;
   shareMealData: boolean;
+  shareWorkouts: boolean;
   consentGrantedAt: string | null;
   consentRevokedAt: string | null;
   /** computed at read time: membershipUntil > now */
@@ -301,6 +302,7 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
       membership_until?: string;
       premium_until?: string;
       share_meal_data: boolean;
+      share_workouts?: boolean;
       consent_granted_at: string | null;
       consent_revoked_at: string | null;
     }>;
@@ -313,6 +315,7 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
         redeemedAt: r.redeemed_at,
         membershipUntil: end,
         shareMealData: r.share_meal_data,
+        shareWorkouts: r.share_workouts === true,
         consentGrantedAt: r.consent_granted_at,
         consentRevokedAt: r.consent_revoked_at,
         isActive,
@@ -529,6 +532,7 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
           membership_until?: string;
           premium_until?: string;
           share_meal_data: boolean;
+          share_workouts?: boolean;
           share_name: boolean;
           consent_granted_at: string | null;
           consent_revoked_at: string | null;
@@ -547,6 +551,7 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
         redeemedAt: row.redeemed_at,
         membershipUntil: end,
         shareMealData: row.share_meal_data,
+        shareWorkouts: row.share_workouts === true,
         consentGrantedAt: row.consent_granted_at,
         consentRevokedAt: row.consent_revoked_at,
         isActive: row.is_active,

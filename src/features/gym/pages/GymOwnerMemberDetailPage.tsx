@@ -11,6 +11,26 @@ import { haptics } from '@/shared/utils/haptics';
 import { transitionFadeSlide } from '@/features/reports/components/motion';
 import { MemberMealsView } from './member/MemberMealsView';
 import { MemberWeeklyView } from './member/MemberWeeklyView';
+import { WeekStrip } from '@/features/workouts/components/WeekStrip';
+import { DayWorkout } from '@/features/workouts/components/DayWorkout';
+import { useMemberWorkouts } from '@/features/workouts/hooks/useMemberWorkouts';
+import { getKolkataDateString } from '@/shared/utils/timezone';
+import {
+  getWorkoutWeekDays,
+  getWorkoutWeekStart,
+} from '@/features/workouts/utils/weekDates';
+import { shiftKolkataDateString } from '@/shared/utils/timezone';
+import type {
+  GymWorkoutSessionRow,
+  GymWorkoutExerciseRow,
+} from '@/features/workouts/services/workoutService';
+import type { WorkoutSession } from '@/features/workouts/types';
+import type {
+  WorkoutMuscle,
+  WorkoutMuscleGroup,
+  WorkoutEquipment,
+} from '@/features/workouts/types';
+import { getOwnerWorkoutViewState } from '../utils/ownerWorkoutView';
 import {
   SectionCard,
   SegmentedTabs,
@@ -20,11 +40,12 @@ import {
 } from '../components/ui';
 import '../styles/gymOwner.css';
 
-type Tab = 'meals' | 'reports';
+type Tab = 'meals' | 'reports' | 'workouts';
 
 const TAB_ITEMS: SegmentedTabItem<Tab>[] = [
   { id: 'meals', label: 'Meals' },
   { id: 'reports', label: 'Reports' },
+  { id: 'workouts', label: 'Workouts' },
 ];
 
 export function GymOwnerMemberDetailPage() {
@@ -32,6 +53,7 @@ export function GymOwnerMemberDetailPage() {
   const { gymId, memberId } = useParams<{ gymId: string; memberId: string }>();
   const isOnline = useNetworkConnectivity();
   const [tab, setTab] = useState<Tab>('meals');
+  const [workoutDate, setWorkoutDate] = useState(getKolkataDateString());
   const { session } = useAuthSession();
 
   // Self-guard: if the caller tries to open their own member detail page,
@@ -54,6 +76,22 @@ export function GymOwnerMemberDetailPage() {
   const member: GymMember | null =
     memberResult?.ok && memberResult.data ? memberResult.data : null;
   const hasAccess = member?.hasMealAccess === true;
+  const workoutWeekStart = getWorkoutWeekStart(workoutDate);
+  const workoutWeekDays = getWorkoutWeekDays(workoutWeekStart);
+  const joinDate = member?.redeemedAt
+    ? getKolkataDateString(new Date(member.redeemedAt))
+    : '1970-01-01';
+  const workoutFrom =
+    workoutWeekDays[0] < joinDate ? joinDate : workoutWeekDays[0];
+  const workoutToday = getKolkataDateString();
+  const workoutTo =
+    workoutWeekDays[6] > workoutToday ? workoutToday : workoutWeekDays[6];
+  const memberWorkouts = useMemberWorkouts(
+    gymId ?? '',
+    memberId ?? '',
+    workoutFrom,
+    workoutTo,
+  );
 
   if (!gymId || !memberId) {
     return (
@@ -131,7 +169,7 @@ export function GymOwnerMemberDetailPage() {
           </p>
         </header>
 
-        {!hasAccess ? (
+        {tab !== 'workouts' && !hasAccess ? (
           <LockedState member={member} />
         ) : (
           <>
@@ -157,7 +195,7 @@ export function GymOwnerMemberDetailPage() {
                 >
                   <MemberMealsView gymId={gymId} member={member} />
                 </motion.div>
-              ) : (
+              ) : tab === 'reports' ? (
                 <motion.div
                   key="reports"
                   initial={{ opacity: 0, y: 8 }}
@@ -166,6 +204,45 @@ export function GymOwnerMemberDetailPage() {
                   transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
                 >
                   <MemberWeeklyView gymId={gymId} member={member} />
+                </motion.div>
+              ) : (
+                <motion.div
+                  key="workouts"
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -8 }}
+                  transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
+                >
+                  <MemberWorkoutsView
+                    gymId={gymId}
+                    member={member}
+                    selectedDate={workoutDate}
+                    weekStart={workoutWeekStart}
+                    today={workoutToday}
+                    result={memberWorkouts.data}
+                    loading={memberWorkouts.isLoading}
+                    error={
+                      memberWorkouts.isError
+                        ? 'Could not load workouts.'
+                        : memberWorkouts.data && !memberWorkouts.data.ok
+                          ? memberWorkouts.data.errorCode === 'gym_paused'
+                            ? 'Gym paused'
+                            : memberWorkouts.data.errorCode === 'member_not_sharing'
+                              ? 'Member has not shared workout data'
+                              : memberWorkouts.data.message ?? 'Could not load workouts.'
+                          : null
+                    }
+                    onSelectDate={setWorkoutDate}
+                    onPreviousWeek={() => {
+                      const date = workoutWeekDays[0];
+                      setWorkoutDate(shiftKolkataDateString(date, -7));
+                    }}
+                    onNextWeek={() => {
+                      const date = workoutWeekDays[6];
+                      setWorkoutDate(shiftKolkataDateString(date, 1));
+                    }}
+                    onRetry={() => void memberWorkouts.refetch()}
+                  />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -178,6 +255,160 @@ export function GymOwnerMemberDetailPage() {
         </p>
       </PageShell>
     </MotionConfig>
+  );
+}
+
+/* ── Member workouts read-only view ─────────────────────────────────────── */
+
+function MemberWorkoutsView({
+  gymId,
+  member,
+  selectedDate,
+  weekStart,
+  today,
+  result,
+  loading,
+  error,
+  onSelectDate,
+  onPreviousWeek,
+  onNextWeek,
+  onRetry,
+}: {
+  gymId: string;
+  member: GymMember;
+  selectedDate: string;
+  weekStart: string;
+  today: string;
+  result: { ok: true; data?: GymWorkoutSessionRow[]; errorCode?: string } | { ok: false; errorCode?: string; message?: string } | undefined;
+  loading: boolean;
+  error: string | null;
+  onSelectDate: (date: string) => void;
+  onPreviousWeek: () => void;
+  onNextWeek: () => void;
+  onRetry: () => void;
+}) {
+  const viewState = getOwnerWorkoutViewState({
+    shareWorkouts: member.shareWorkouts,
+    isActive: member.isActive,
+    planActive: member.isActive,
+    errorCode:
+      result && !result.ok
+        ? result.errorCode
+        : undefined,
+  });
+  if (viewState === 'paused') {
+    return (
+      <SectionCard>
+        <div className="gym-error" role="alert">
+          <div className="gym-empty-title">Gym paused</div>
+          <div className="gym-empty-body">Workout data is hidden while this gym is paused.</div>
+        </div>
+      </SectionCard>
+    );
+  }
+  if (viewState === 'not_shared') {
+    return (
+      <SectionCard>
+        <div className="gym-locked">
+          <div className="gym-locked-icon"><Lock size={20} /></div>
+          <div className="gym-empty-title">Member has not shared workout data</div>
+          <div className="gym-empty-body">Workout sharing is only visible when the member enables it.</div>
+        </div>
+      </SectionCard>
+    );
+  }
+  if (viewState === 'plan_inactive') {
+    return (
+      <SectionCard>
+        <div className="gym-locked">
+          <div className="gym-locked-icon"><Lock size={20} /></div>
+          <div className="gym-empty-title">Member access has ended</div>
+        </div>
+      </SectionCard>
+    );
+  }
+  if (result && !result.ok) {
+    if (result.errorCode === 'member_not_sharing') {
+      return (
+        <SectionCard>
+          <div className="gym-empty-title">Member has not shared workout data</div>
+        </SectionCard>
+      );
+    }
+  }
+
+  const workoutSessions: WorkoutSession[] = (result?.ok ? result.data ?? [] : [])
+    .map((session) => ({
+      id: session.sessionId,
+      user_id: member.userId,
+      workout_date: session.workoutDate,
+      notes: null,
+      created_at: '',
+      updated_at: '',
+      exercises: session.exercises.map((exercise: GymWorkoutExerciseRow, index) => ({
+        id: exercise.workoutExerciseId,
+        session_id: session.sessionId,
+        user_id: member.userId,
+        exercise_id: exercise.exerciseId,
+        position: exercise.position ?? index + 1,
+        created_at: '',
+        exercise: {
+          id: exercise.exerciseId,
+          slug: exercise.slug,
+          name: exercise.name,
+          muscle: exercise.muscle as WorkoutMuscle,
+          muscle_group: exercise.muscleGroup as WorkoutMuscleGroup,
+          secondary_muscles: exercise.secondaryMuscles as WorkoutMuscle[],
+          equipment: exercise.equipment as WorkoutEquipment,
+          is_unilateral: exercise.isUnilateral,
+          aliases: [],
+          created_by: null,
+          created_at: '',
+        },
+        sets: exercise.sets.map((set) => ({
+          id: set.setId,
+          workout_exercise_id: exercise.workoutExerciseId,
+          user_id: member.userId,
+          set_number: set.setNumber,
+          weight_kg: set.weightKg,
+          reps: set.reps,
+          client_token: null,
+          created_at: set.setCreatedAt,
+          updated_at: set.setCreatedAt,
+        })),
+      })),
+    }));
+  const selectedSession =
+    workoutSessions.find((session) => session.workout_date === selectedDate) ?? null;
+  const loggedDates = workoutSessions.map((session) => session.workout_date);
+
+  return (
+    <div className="wk-owner-workouts">
+      <WeekStrip
+        weekStart={weekStart}
+        selectedDate={selectedDate}
+        today={today}
+        loggedDates={loggedDates}
+        canGoPrevious
+        canGoNext={getWorkoutWeekDays(weekStart)[6] < today}
+        onPreviousWeek={onPreviousWeek}
+        onNextWeek={onNextWeek}
+        onThisWeek={() => onSelectDate(today)}
+        onSelectDate={onSelectDate}
+      />
+      <DayWorkout
+        workoutDate={selectedDate}
+        session={selectedSession}
+        loading={loading}
+        error={error && error !== 'Gym paused' ? error : null}
+        readOnly
+        onRetry={onRetry}
+        onAddExercise={() => undefined}
+        onEditSet={() => undefined}
+        onAddSet={() => undefined}
+        onRemoveExercise={() => undefined}
+      />
+    </div>
   );
 }
 

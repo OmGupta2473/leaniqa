@@ -88,6 +88,23 @@ describe('C2 workout components', () => {
     expect(screen.getByText(/Last time: 40 kg x 8/)).toBeTruthy();
   });
 
+  it('renders read-only exercise rows without mutation controls or Last time', () => {
+    render(
+      <ExerciseCard
+        exercise={exercise}
+        position={1}
+        readOnly
+        lastTime={null}
+        onEditSet={() => undefined}
+        onAddSet={() => undefined}
+        onRemoveExercise={() => undefined}
+      />,
+    );
+    expect(screen.queryByLabelText(/Remove Flat Barbell Bench Press/)).toBeNull();
+    expect(screen.queryByText(/Add weight and reps/)).toBeNull();
+    expect(screen.queryByText(/Last time:/)).toBeNull();
+  });
+
   it('uses half-kilogram units and 1-50 reps in set entry', () => {
     const onSave = vi.fn();
     render(
