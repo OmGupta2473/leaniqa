@@ -27,12 +27,12 @@ describe('MuscleDiagram', () => {
     expect(svg?.getAttribute('width')).toBe('96');
 
     const primary = svg?.querySelector('#mid_chest');
-    expect(primary?.getAttribute('fill')).toBe('#FF5C4D');
+    expect(primary?.getAttribute('fill')).toBe('#FF453A');
     expect(primary?.getAttribute('fill-opacity')).toBe('1');
 
     const secondary = svg?.querySelector('#upper_chest');
-    expect(secondary?.getAttribute('fill')).toBe('#FF5C4D');
-    expect(secondary?.getAttribute('fill-opacity')).toBe('0.35');
+    expect(secondary?.getAttribute('fill')).toBe('#FF453A');
+    expect(secondary?.getAttribute('fill-opacity')).toBe('0.45');
   });
 
   it('renders posterior muscles from the back view', () => {
@@ -40,8 +40,8 @@ describe('MuscleDiagram', () => {
       <MuscleDiagram muscle="lats" secondary={['mid_back']} />,
     );
     expect(container.querySelector('svg')?.getAttribute('data-view')).toBe('back');
-    expect(container.querySelector('#lats')?.getAttribute('fill')).toBe('#FF5C4D');
-    expect(container.querySelector('#mid_back')?.getAttribute('fill-opacity')).toBe('0.35');
+    expect(container.querySelector('#lats')?.getAttribute('fill')).toBe('#FF453A');
+    expect(container.querySelector('#mid_back')?.getAttribute('fill-opacity')).toBe('0.45');
   });
 
   it('uses no third-party SVG asset', () => {
