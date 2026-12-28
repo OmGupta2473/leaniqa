@@ -9,9 +9,18 @@ interface BottomSheetProps {
   onClose: () => void;
   children: ReactNode;
   maxHeight?: string;
+  manageFocus?: boolean;
+  labelledBy?: string;
 }
 
-export function BottomSheet({ isOpen, onClose, children, maxHeight = '90dvh' }: BottomSheetProps) {
+export function BottomSheet({
+  isOpen,
+  onClose,
+  children,
+  maxHeight = '90dvh',
+  manageFocus = false,
+  labelledBy,
+}: BottomSheetProps) {
   useScrollLock(isOpen);
   const sheetContentRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -26,7 +35,7 @@ export function BottomSheet({ isOpen, onClose, children, maxHeight = '90dvh' }: 
   }, [isOpen]);
 
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !manageFocus) return;
     openerRef.current = document.activeElement instanceof HTMLElement
       ? document.activeElement
       : null;
@@ -59,7 +68,7 @@ export function BottomSheet({ isOpen, onClose, children, maxHeight = '90dvh' }: 
       document.removeEventListener('keydown', onKeyDown);
       openerRef.current?.focus();
     };
-  }, [isOpen, onClose]);
+  }, [isOpen, onClose, manageFocus]);
 
   if (typeof document === 'undefined') return null;
 
@@ -68,8 +77,9 @@ export function BottomSheet({ isOpen, onClose, children, maxHeight = '90dvh' }: 
       {isOpen && (
 <motion.div
   ref={panelRef}
-  role="dialog"
-  aria-modal="true"
+  role={manageFocus ? 'dialog' : undefined}
+  aria-modal={manageFocus ? true : undefined}
+  aria-labelledby={manageFocus ? labelledBy : undefined}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
