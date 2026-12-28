@@ -16,6 +16,7 @@ export interface DayWorkoutProps {
   loading?: boolean;
   error?: string | null;
   offline?: boolean;
+  highlightedExerciseId?: string | null;
   onRetry: () => void;
   onRefetchDay?: (workoutDate: string) => void;
   onAddExercise: () => void;
@@ -31,6 +32,7 @@ export function DayWorkout({
   loading = false,
   error = null,
   offline = false,
+  highlightedExerciseId = null,
   onRetry,
   onRefetchDay,
   onAddExercise,
@@ -128,6 +130,7 @@ export function DayWorkout({
                     key={exercise.id}
                     exercise={exercise}
                     position={index + 1}
+                    highlighted={highlightedExerciseId === exercise.exercise_id}
                     lastTime={lastTimes[exercise.exercise_id]}
                     onEditSet={(selectedExercise, set) =>
                       onEditSet(selectedExercise.exercise_id, set.id)}

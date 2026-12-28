@@ -42,6 +42,11 @@ const GymJoinPage = lazy(() => import('@/features/gym/pages/GymJoinPage').then((
 const GymCoownerJoinPage = lazy(() => import('@/features/gym/pages/GymCoownerJoinPage').then((m) => ({ default: m.GymCoownerJoinPage })));
 const GymConsolePage = lazy(() => import('@/features/gym/pages/GymConsolePage').then((m) => ({ default: m.GymConsolePage })));
 const GymPrivacyMemberPage = lazy(() => import('@/features/gym/pages/GymPrivacyMemberPage').then((m) => ({ default: m.GymPrivacyMemberPage })));
+const WorkoutProgressPage = lazy(() =>
+  import('@/features/workouts/pages/WorkoutProgressPage').then((m) => ({
+    default: m.WorkoutProgressPage,
+  })),
+);
 
 
 const PrivacyPage = lazy(() => import('@/features/legal/pages/PrivacyPage').then(module => ({ default: module.PrivacyPage })));
@@ -127,6 +132,7 @@ export const routes: RouteObject[] = [
               { path: '/meals/photo', element: <Suspense fallback={<PageSkeleton route="meals" />}><PhotoMealPage /></Suspense>, handle: { title: 'Photo Meal', description: 'Log a meal from a photo.' } },
               { path: '/meals/log', element: <Suspense fallback={<PageSkeleton route="meals" />}><MealLogPage /></Suspense>, handle: { title: 'Log a meal', description: 'Type naturally, I handle the rest.' } },
               { path: '/progress', element: <Suspense fallback={<PageSkeleton route="progress" />}><ProgressPage /></Suspense>, handle: { title: 'Progress', description: 'Track your long-term body transformation.' } },
+              { path: '/workouts', element: <Suspense fallback={<PageSkeleton route="progress" />}><WorkoutProgressPage /></Suspense>, handle: { title: 'Workout Progress', description: 'Log and review gym workouts.' } },
               { path: '/reports', element: <Suspense fallback={<PageSkeleton route="reports" />}><WeeklyReportPage /></Suspense>, handle: { title: 'Reports', description: 'Weekly compliance and activity report.' } },
               { path: '/profile', element: <Suspense fallback={<PageSkeleton route="profile" />}><ProfilePage /></Suspense>, handle: { title: 'Profile', description: 'Manage your LeanIQA profile.' } },
               { path: '/profile/gym-joined', element: <Suspense fallback={<PageSkeleton route="profile" />}><PromoJoinSuccessPage /></Suspense>, handle: { title: 'Welcome!', description: 'You joined a gym.' } },

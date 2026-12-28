@@ -123,6 +123,36 @@ function classifyWriteError(error: { code?: string; message?: string }): Error {
 }
 
 export const workoutService = {
+  async getRecentExerciseIds(limit = 8): Promise<string[]> {
+    const userId = await authService.getUserId();
+    const { data, error } = await supabase
+      .from('workout_sessions')
+      .select(
+        'workout_date,workout_exercises(exercise_id,position)',
+      )
+      .eq('user_id', userId)
+      .order('workout_date', { ascending: false })
+      .limit(30);
+    if (error) throw classifyWriteError(error);
+
+    const ids: string[] = [];
+    const seen = new Set<string>();
+    const sessions = (data ?? []) as unknown as Array<{
+      workout_exercises: Array<{ exercise_id: string; position: number }>;
+    }>;
+    for (const session of sessions) {
+      const exercises = (session.workout_exercises ?? [])
+        .slice()
+        .sort((a, b) => a.position - b.position);
+      for (const exercise of exercises) {
+        if (seen.has(exercise.exercise_id)) continue;
+        seen.add(exercise.exercise_id);
+        ids.push(exercise.exercise_id);
+        if (ids.length >= limit) return ids;
+      }
+    }
+    return ids;
+  },
   async getLastWorkoutTimes(
     exerciseIds: string[],
     beforeDate: string,

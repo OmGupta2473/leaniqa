@@ -11,6 +11,7 @@ export interface ExerciseCardProps {
   position: number;
   lastTime?: WorkoutLastTime | null;
   readOnly?: boolean;
+  highlighted?: boolean;
   onEditSet: (exercise: WorkoutExercise, set: WorkoutSet) => void;
   onAddSet: (exercise: WorkoutExercise) => void;
   onRemoveExercise: (exercise: WorkoutExercise) => void;
@@ -21,6 +22,7 @@ export function ExerciseCard({
   position,
   lastTime,
   readOnly = false,
+  highlighted = false,
   onEditSet,
   onAddSet,
   onRemoveExercise,
@@ -35,7 +37,7 @@ export function ExerciseCard({
   return (
     <MotionConfig reducedMotion="user">
       <motion.article
-        className="wk-exercise-card"
+        className={`wk-exercise-card${highlighted ? ' is-highlighted' : ''}`}
         initial={{ opacity: 0, y: 12 }}
         animate={{ opacity: 1, y: 0 }}
         transition={transitionFadeSlide}

@@ -184,6 +184,12 @@ export function GymHubPage() {
               aria-label="Gym actions"
             >
               <ActionRow
+                to="/workouts"
+                icon={<Dumbbell size={20} />}
+                title="Track Workout Progress"
+                description="Log exercises, sets, weights and reps."
+              />
+              <ActionRow
                 to="/gym/create"
                 icon={<Plus size={20} />}
                 title="Start another gym"
@@ -207,6 +213,15 @@ export function GymHubPage() {
                 )}
             </section>
           </section>
+        )}
+
+        {member.data?.ok && member.data.data.length > 0 && (
+          <ActionRow
+            to="/workouts"
+            icon={<Dumbbell size={20} />}
+            title="Track Workout Progress"
+            description="Log exercises, sets, weights and reps."
+          />
         )}
 
         {member.data?.ok &&
@@ -251,6 +266,24 @@ export function GymHubPage() {
           member.data?.ok &&
           member.data.data.length === 0 && (
             <section className="gym-grid-two">
+              <Link
+                to="/workouts"
+                className="gym-glass gym-hub-action-card"
+                style={{ textDecoration: 'none' }}
+              >
+                <span className="gym-hub-action-card-icon" aria-hidden="true">
+                  <Dumbbell size={22} />
+                </span>
+                <span className="gym-hub-action-card-title">
+                  Track Workout Progress
+                </span>
+                <span className="gym-hub-action-card-desc">
+                  Log exercises, sets, weights and reps.
+                </span>
+                <span className="gym-primary-btn gym-hub-action-card-cta">
+                  Open workouts
+                </span>
+              </Link>
               <Link
                 to="/gym/create"
                 className="gym-glass gym-hub-action-card"
