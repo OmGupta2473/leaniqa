@@ -15,19 +15,32 @@ export function GymCreatePage() {
   const [error, setError] = useState('');
   const [confirming, setConfirming] = useState(false);
   const [oneTimeLoading, setOneTimeLoading] = useState(false);
+  // True when createSubscription was rejected because a one-time payment is
+  // already pending server-side. Drives the "Complete pending payment" CTA.
+  const [pendingOneTime, setPendingOneTime] = useState(false);
   const create = useMutation({
     mutationFn: () => gymService.createSubscription(name),
     onSuccess: async (result) => {
       if (!result.ok) {
-        setError(result.message);
+        const msg = result.message ?? '';
+        // Server blocks new subscriptions while a one-time order is pending.
+        // Show the server message AND surface a one-click CTA to complete it.
+        if (/pending/i.test(msg) && /one[- ]month/i.test(msg)) {
+          setPendingOneTime(true);
+        }
+        setError(msg);
         return;
       }
-      setConfirming(true);
+      setPendingOneTime(false);
       if (result.data.short_url) {
         window.location.assign(result.data.short_url);
         return;
       }
       if (result.data.razorpay_key_id) {
+        // Only switch to the "Confirming payment…" screen once we know we're
+        // about to open checkout — otherwise the confirming screen can get
+        // stuck forever if both short_url and razorpay_key_id are missing.
+        setConfirming(true);
         try {
           await openGymSubscriptionCheckout(
             {
@@ -53,6 +66,8 @@ export function GymCreatePage() {
           );
           setConfirming(false);
         }
+      } else {
+        setError('Could not start checkout. Please try again.');
       }
     },
     onError: () =>
@@ -65,12 +80,17 @@ export function GymCreatePage() {
         setError(result.message);
         return;
       }
+      setPendingOneTime(false);
       setOneTimeLoading(true);
       try {
         await openGymOneTimeCheckout(result.data, {
           onConfirming: () => setConfirming(true),
-          onVerified: () =>
-            window.location.assign(`/gym/${result.data.gym_id}`),
+          onVerified: () => {
+            // Reset loading BEFORE navigating so a blocked navigation doesn't
+            // leave the button disabled forever.
+            setOneTimeLoading(false);
+            window.location.assign(`/gym/${result.data.gym_id}`);
+          },
           onError: (message) => {
             setError(message);
             setConfirming(false);
@@ -143,17 +163,32 @@ export function GymCreatePage() {
               </p>
             </div>
             {error && (
-              <p className="gym-notice is-error" role="alert">
-                {error}
-              </p>
+              <div className="gym-notice is-error" role="alert">
+                <p>{error}</p>
+                {pendingOneTime && (
+                  <button
+                    type="button"
+                    className="gym-secondary-btn w-fit"
+                    onClick={() => {
+                      setError('');
+                      setPendingOneTime(false);
+                      createOneMonth.mutate();
+                    }}
+                  >
+                    Complete pending payment
+                  </button>
+                )}
+              </div>
             )}
             <GymBillingOptions
               onSubscribe={() => {
                 setError('');
+                setPendingOneTime(false);
                 create.mutate();
               }}
               onOneMonth={() => {
                 setError('');
+                setPendingOneTime(false);
                 createOneMonth.mutate();
               }}
               subscribeDisabled={busy || name.trim().length === 0}
