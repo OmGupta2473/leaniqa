@@ -1,6 +1,7 @@
 import { ReactNode, useEffect, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'motion/react';
+
 import { useScrollLock } from '@/shared/hooks/useScrollLock';
 import { slideUpVariants } from '@/features/reports/components/motion';
 

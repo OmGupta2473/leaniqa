@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import { Plus, AlertTriangle, WifiOff, X } from 'lucide-react';
+import { useSearchParams, Link } from 'react-router-dom';
+import { Plus, AlertTriangle, WifiOff, X, ArrowLeft } from 'lucide-react';
 import { MotionConfig } from 'motion/react';
 import { useNetworkConnectivity } from '@/shared/hooks/useNetworkConnectivity';
 import { BottomSheet } from '@/shared/components/BottomSheet';
@@ -124,6 +124,10 @@ export function WorkoutProgressPage() {
     <MotionConfig reducedMotion="user">
       <main className="wk-page">
         <div className="wk-page-shell">
+          <Link to="/gym" className="wk-back-link" aria-label="Back to Gym">
+            <ArrowLeft size={18} aria-hidden="true" />
+            <span>Gym</span>
+          </Link>
           <header className="wk-page-header">
             <p className="wk-page-label">WORKOUT</p>
             <h1>Workout Progress</h1>
@@ -152,6 +156,7 @@ export function WorkoutProgressPage() {
           <DayWorkout
             workoutDate={selectedDate}
             session={week.day}
+            readOnly={false}
             lastTimes={lastTimes.data}
             loading={week.isLoading}
             error={week.isError ? 'Could not load this workout.' : null}
@@ -245,13 +250,13 @@ export function WorkoutProgressPage() {
             onDelete={
               selectedSet
                 ? async () => {
-                    await mutations.deleteSet({
-                      workoutDate: selectedDate,
-                      exerciseId: selectedExercise.exercise_id,
-                      set: selectedSet,
-                    });
-                    setSetSheetOpen(false);
-                  }
+                  await mutations.deleteSet({
+                    workoutDate: selectedDate,
+                    exerciseId: selectedExercise.exercise_id,
+                    set: selectedSet,
+                  });
+                  setSetSheetOpen(false);
+                }
                 : undefined
             }
           />

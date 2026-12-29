@@ -1920,3 +1920,26 @@ input[type='number'] {
     transition: none !important;
   }
 }
+/* Razorpay Checkout is appended to <body> with position:fixed.
+   Force it to fill the viewport and win the z-index battle so it
+   cannot be clipped by an ancestor transform or a lingering dialog. */
+.razorpay-container {
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  height: 100dvh !important;
+  max-width: 100vw !important;
+  max-height: 100dvh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  z-index: 2147483647 !important;
+}
+
+.razorpay-container iframe {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: none !important;
+  max-height: none !important;
+  border: 0 !important;
+}
