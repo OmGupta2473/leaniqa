@@ -712,3 +712,211 @@ export function GoalSkeleton() {
     </div>
   );
 }
+
+/* ── Gym page skeletons ─────────────────────────────────────────────────
+   Match the real page layouts so the Suspense fallback (200ms+ chunk
+   load) doesn't flash a dashboard/report/weight-chart shape that is
+   completely unlike the page about to render.
+   Same shimmerBlock primitive as everything above. */
+
+export function GymHubSkeleton() {
+  return (
+    <div className="page-enter min-h-[100dvh] bg-[#0A0A0A] px-4 pb-[calc(100px+env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+20px)]">
+      <div className="mx-auto w-full max-w-[920px]">
+        <div className="mb-6">
+          <div className={`h-[12px] w-12 ${shimmerBlock} rounded mb-2`} />
+          <div className={`h-[28px] w-32 ${shimmerBlock} rounded-lg mb-1`} />
+          <div className={`h-[14px] w-56 ${shimmerBlock} rounded-lg`} />
+        </div>
+
+        {[1, 2].map((i) => (
+          <div
+            key={i}
+            className="mb-4 rounded-[24px] p-5 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)]"
+          >
+            <div className="flex justify-between items-start mb-3">
+              <div className={`h-[18px] w-32 ${shimmerBlock} rounded-lg`} />
+              <div className={`h-[22px] w-16 ${shimmerBlock} rounded-full`} />
+            </div>
+            <div className={`h-[13px] w-44 ${shimmerBlock} rounded mb-4`} />
+            <div className={`h-[44px] w-full ${shimmerBlock} rounded-full`} />
+          </div>
+        ))}
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {[1, 2].map((i) => (
+            <div
+              key={i}
+              className="rounded-[24px] p-5 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)]"
+            >
+              <div className={`h-[44px] w-12 ${shimmerBlock} rounded-xl mb-3`} />
+              <div className={`h-[16px] w-28 ${shimmerBlock} rounded-lg mb-1`} />
+              <div className={`h-[13px] w-40 ${shimmerBlock} rounded`} />
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function GymFormSkeleton() {
+  return (
+    <div className="page-enter min-h-[100dvh] bg-[#0A0A0A] px-4 pb-[calc(100px+env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+20px)]">
+      <div className="mx-auto w-full max-w-[720px]">
+        <div className={`h-[44px] w-[110px] ${shimmerBlock} rounded-full mb-6`} />
+
+        <div className="mb-6">
+          <div className={`h-[12px] w-12 ${shimmerBlock} rounded mb-2`} />
+          <div className={`h-[28px] w-40 ${shimmerBlock} rounded-lg mb-2`} />
+          <div className={`h-[14px] w-full ${shimmerBlock} rounded mb-1`} />
+          <div className={`h-[14px] w-3/4 ${shimmerBlock} rounded`} />
+        </div>
+
+        <div className="rounded-[24px] p-5 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)]">
+          <div className={`h-[12px] w-16 ${shimmerBlock} rounded mb-2`} />
+          <div className={`h-[48px] w-full ${shimmerBlock} rounded-xl mb-2`} />
+          <div className={`h-[13px] w-56 ${shimmerBlock} rounded mb-5`} />
+          <div className={`h-[48px] w-full ${shimmerBlock} rounded-full`} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function GymConsoleSkeleton() {
+  return (
+    <div className="page-enter min-h-[100dvh] bg-[#0A0A0A] px-4 pb-[calc(100px+env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+20px)]">
+      <div className="mx-auto w-full max-w-[920px]">
+        <div className={`h-[44px] w-[72px] ${shimmerBlock} rounded-full mb-4`} />
+
+        <div className="mb-4">
+          <div className={`h-[12px] w-12 ${shimmerBlock} rounded mb-2`} />
+          <div className={`h-[26px] w-48 ${shimmerBlock} rounded-lg`} />
+        </div>
+
+        <div className="flex gap-2 mb-5">
+          {[1, 2, 3, 4].map((i) => (
+            <div key={i} className={`h-[36px] w-20 ${shimmerBlock} rounded-full`} />
+          ))}
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 mb-4">
+          {[1, 2, 3, 4].map((i) => (
+            <div
+              key={i}
+              className="rounded-[20px] p-4 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)]"
+            >
+              <div className={`h-[11px] w-20 ${shimmerBlock} rounded mb-2`} />
+              <div className={`h-[26px] w-16 ${shimmerBlock} rounded-lg`} />
+            </div>
+          ))}
+        </div>
+
+        {[1, 2, 3, 4].map((i) => (
+          <div
+            key={i}
+            className="mb-3 rounded-[20px] p-4 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)] flex items-center gap-3"
+          >
+            <div className={`w-11 h-11 rounded-full ${shimmerBlock}`} />
+            <div className="flex-1">
+              <div className={`h-[15px] w-32 ${shimmerBlock} rounded mb-1.5`} />
+              <div className={`h-[12px] w-24 ${shimmerBlock} rounded`} />
+            </div>
+            <div className={`h-[22px] w-16 ${shimmerBlock} rounded-full`} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+export function GymMemberSkeleton() {
+  return (
+    <div className="page-enter min-h-[100dvh] bg-[#0A0A0A] px-4 pb-[calc(100px+env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+20px)]">
+      <div className="mx-auto w-full max-w-[920px]">
+        <div className={`h-[44px] w-[72px] ${shimmerBlock} rounded-full mb-4`} />
+
+        <div className="mb-4 rounded-[16px] p-3 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)] flex items-center gap-3">
+          <div className={`w-8 h-8 rounded-full ${shimmerBlock}`} />
+          <div className={`h-[14px] w-48 ${shimmerBlock} rounded`} />
+        </div>
+
+        <div className="mb-4 rounded-[20px] p-2 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)] flex gap-2">
+          {[1, 2, 3].map((i) => (
+            <div key={i} className={`h-[36px] flex-1 ${shimmerBlock} rounded-full`} />
+          ))}
+        </div>
+
+        <div className="rounded-[24px] p-5 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)]">
+          <div className={`h-[18px] w-40 ${shimmerBlock} rounded-lg mb-3`} />
+          <div className={`h-[13px] w-56 ${shimmerBlock} rounded mb-5`} />
+          <div className="grid grid-cols-2 gap-3">
+            {[1, 2, 3, 4, 5, 6].map((i) => (
+              <div key={i} className="rounded-[20px] p-4 bg-[rgba(255,255,255,0.02)] border border-[rgba(255,255,255,0.05)]">
+                <div className={`h-[10px] w-16 ${shimmerBlock} rounded mb-2`} />
+                <div className={`h-[22px] w-20 ${shimmerBlock} rounded-lg`} />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function GymWorkoutMirrorSkeleton() {
+  return (
+    <div className="page-enter min-h-[100dvh] bg-[#0A0A0A] px-4 pb-[calc(100px+env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+20px)]">
+      <div className="mx-auto w-full max-w-[920px]">
+        <div className="flex justify-between mb-4">
+          <div className={`w-11 h-11 rounded-full ${shimmerBlock}`} />
+          <div className={`w-11 h-11 rounded-full ${shimmerBlock}`} />
+        </div>
+
+        <div className="flex items-center gap-2 mb-5">
+          <div className={`h-[22px] w-48 ${shimmerBlock} rounded-lg`} />
+          <div className={`h-[20px] w-16 ${shimmerBlock} rounded-full`} />
+        </div>
+
+        <div className="rounded-[24px] p-4 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)] mb-4">
+          <div className="flex items-center justify-between mb-4">
+            <div className={`w-9 h-9 rounded-full ${shimmerBlock}`} />
+            <div className={`h-[16px] w-40 ${shimmerBlock} rounded-lg`} />
+            <div className={`w-9 h-9 rounded-full ${shimmerBlock}`} />
+          </div>
+          <div className="grid grid-cols-7 gap-1.5">
+            {[1, 2, 3, 4, 5, 6, 7].map((i) => (
+              <div key={i} className={`aspect-square rounded-xl ${shimmerBlock}`} />
+            ))}
+          </div>
+        </div>
+
+        <div className="mb-4 rounded-[20px] p-3 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)]">
+          <div className={`h-[15px] w-64 ${shimmerBlock} rounded`} />
+        </div>
+
+        {[1, 2].map((i) => (
+          <div
+            key={i}
+            className="mb-4 rounded-[24px] p-5 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)]"
+          >
+            <div className="flex items-start gap-4 mb-4">
+              <div className={`w-16 h-16 rounded-[16px] ${shimmerBlock}`} />
+              <div className="flex-1">
+                <div className={`h-[18px] w-40 ${shimmerBlock} rounded-lg mb-2`} />
+                <div className={`h-[13px] w-32 ${shimmerBlock} rounded`} />
+              </div>
+            </div>
+            {[1, 2, 3].map((s) => (
+              <div key={s} className="flex justify-between items-center py-2.5 border-t border-[rgba(255,255,255,0.06)]">
+                <div className={`h-[13px] w-20 ${shimmerBlock} rounded`} />
+                <div className={`h-[13px] w-24 ${shimmerBlock} rounded`} />
+              </div>
+            ))}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

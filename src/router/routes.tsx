@@ -42,6 +42,11 @@ const GymJoinPage = lazy(() => import('@/features/gym/pages/GymJoinPage').then((
 const GymCoownerJoinPage = lazy(() => import('@/features/gym/pages/GymCoownerJoinPage').then((m) => ({ default: m.GymCoownerJoinPage })));
 const GymConsolePage = lazy(() => import('@/features/gym/pages/GymConsolePage').then((m) => ({ default: m.GymConsolePage })));
 const GymPrivacyMemberPage = lazy(() => import('@/features/gym/pages/GymPrivacyMemberPage').then((m) => ({ default: m.GymPrivacyMemberPage })));
+const GymOwnerWorkoutMirrorPage = lazy(() =>
+  import('@/features/gym/pages/GymOwnerWorkoutMirrorPage').then((m) => ({
+    default: m.GymOwnerWorkoutMirrorPage,
+  })),
+);
 const WorkoutProgressPage = lazy(() =>
   import('@/features/workouts/pages/WorkoutProgressPage').then((m) => ({
     default: m.WorkoutProgressPage,
@@ -78,11 +83,11 @@ function RootLayout() {
 
 const devRoutes: RouteObject[] = import.meta.env.DEV
   ? [
-      {
-        path: '/dev/awards-gallery',
-        element: <Suspense fallback={<ScreenSkeleton />}><AwardsGallery /></Suspense>,
-      },
-    ]
+    {
+      path: '/dev/awards-gallery',
+      element: <Suspense fallback={<ScreenSkeleton />}><AwardsGallery /></Suspense>,
+    },
+  ]
   : [];
 
 
@@ -106,8 +111,8 @@ export const routes: RouteObject[] = [
         path: '/login',
         element: <GuestRoute />,
         children: [
-          { 
-            index: true, 
+          {
+            index: true,
             element: (
               <AuthLayout>
                 <Suspense fallback={<PageSkeleton route="login" />}>
@@ -132,15 +137,15 @@ export const routes: RouteObject[] = [
               { path: '/meals/photo', element: <Suspense fallback={<PageSkeleton route="meals" />}><PhotoMealPage /></Suspense>, handle: { title: 'Photo Meal', description: 'Log a meal from a photo.' } },
               { path: '/meals/log', element: <Suspense fallback={<PageSkeleton route="meals" />}><MealLogPage /></Suspense>, handle: { title: 'Log a meal', description: 'Type naturally, I handle the rest.' } },
               { path: '/progress', element: <Suspense fallback={<PageSkeleton route="progress" />}><ProgressPage /></Suspense>, handle: { title: 'Progress', description: 'Track your long-term body transformation.' } },
-              { path: '/gym/workouts', element: <Suspense fallback={<PageSkeleton route="progress" />}><WorkoutProgressPage /></Suspense>, handle: { title: 'Workout Progress', description: 'Log and review gym workouts.' } },
+              { path: '/gym/workouts', element: <Suspense fallback={<PageSkeleton route="gymWorkouts" />}><WorkoutProgressPage /></Suspense>, handle: { title: 'Workout Progress', description: 'Log and review gym workouts.' } },
               { path: '/workouts', element: <Navigate to="/gym/workouts" replace /> },
               { path: '/reports', element: <Suspense fallback={<PageSkeleton route="reports" />}><WeeklyReportPage /></Suspense>, handle: { title: 'Reports', description: 'Weekly compliance and activity report.' } },
               { path: '/profile', element: <Suspense fallback={<PageSkeleton route="profile" />}><ProfilePage /></Suspense>, handle: { title: 'Profile', description: 'Manage your LeanIQA profile.' } },
               { path: '/profile/gym-joined', element: <Suspense fallback={<PageSkeleton route="profile" />}><PromoJoinSuccessPage /></Suspense>, handle: { title: 'Welcome!', description: 'You joined a gym.' } },
-              { path: '/gym', element: <Suspense fallback={<PageSkeleton route="dashboard" />}><GymHubPage /></Suspense>, handle: { title: 'Gym', description: 'Manage gyms and membership.' } },
-              { path: '/gym/create', element: <Suspense fallback={<PageSkeleton route="dashboard" />}><GymCreatePage /></Suspense>, handle: { title: 'Start a gym' } },
-              { path: '/gym/join', element: <Suspense fallback={<PageSkeleton route="dashboard" />}><GymJoinPage /></Suspense>, handle: { title: 'Join a gym' } },
-              { path: '/gym/co-owner', element: <Suspense fallback={<PageSkeleton route="dashboard" />}><GymCoownerJoinPage /></Suspense>, handle: { title: 'Join as co-owner' } },
+              { path: '/gym', element: <Suspense fallback={<PageSkeleton route="gymHub" />}><GymHubPage /></Suspense>, handle: { title: 'Gym', description: 'Manage gyms and membership.' } },
+              { path: '/gym/create', element: <Suspense fallback={<PageSkeleton route="gymForm" />}><GymCreatePage /></Suspense>, handle: { title: 'Start a gym' } },
+              { path: '/gym/join', element: <Suspense fallback={<PageSkeleton route="gymForm" />}><GymJoinPage /></Suspense>, handle: { title: 'Join a gym' } },
+              { path: '/gym/co-owner', element: <Suspense fallback={<PageSkeleton route="gymForm" />}><GymCoownerJoinPage /></Suspense>, handle: { title: 'Join as co-owner' } },
               { path: '/pricing', element: <Suspense fallback={<PageSkeleton route="pricing" />}><PricingPage /></Suspense>, handle: { title: 'Pricing', description: 'Choose a subscription plan.' } },
               { path: '/subscription/success', element: <Suspense fallback={<PageSkeleton route="pricing" />}><SubscriptionSuccessPage /></Suspense>, handle: { title: 'Subscription Confirmed', description: 'Confirming your plan.' } },
               { path: '/awards', element: <Suspense fallback={<PageSkeleton route="awards" />}><AwardsPage /></Suspense>, handle: { title: 'Awards', description: 'View your earned achievements.' } },
@@ -152,7 +157,7 @@ export const routes: RouteObject[] = [
                   {
                     path: '/gym/:gymId',
                     element: (
-                      <Suspense fallback={<PageSkeleton route="dashboard" />}>
+                      <Suspense fallback={<PageSkeleton route="gymConsole" />}>
                         <GymConsolePage />
                       </Suspense>
                     ),
@@ -161,11 +166,20 @@ export const routes: RouteObject[] = [
                   {
                     path: '/gym/:gymId/member/:memberId',
                     element: (
-                      <Suspense fallback={<PageSkeleton route="reports" />}>
+                      <Suspense fallback={<PageSkeleton route="gymMember" />}>
                         <GymPrivacyMemberPage />
                       </Suspense>
                     ),
                     handle: { title: 'Member Activity' },
+                  },
+                  {
+                    path: '/gym/:gymId/member/:memberId/workouts',
+                    element: (
+                      <Suspense fallback={<PageSkeleton route="gymWorkouts" />}>
+                        <GymOwnerWorkoutMirrorPage />
+                      </Suspense>
+                    ),
+                    handle: { title: 'Member Workouts' },
                   },
                 ],
               },

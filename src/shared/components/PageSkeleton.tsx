@@ -8,13 +8,19 @@ import {
   AwardsSkeleton,
   NutritionDetailSkeleton,
   ProteinDetailSkeleton,
+  GymHubSkeleton,
+  GymFormSkeleton,
+  GymConsoleSkeleton,
+  GymMemberSkeleton,
+  GymWorkoutMirrorSkeleton,
 } from './Skeletons';
 import { ScreenSkeleton } from './ScreenSkeleton';
 
 type RouteKey =
   | 'dashboard' | 'meals' | 'progress' | 'reports' | 'profile'
   | 'awards' | 'calorie' | 'protein' | 'pricing' | 'science'
-  | 'onboarding' | 'login' | 'landing' | 'legal' | 'notFound';
+  | 'onboarding' | 'login' | 'landing' | 'legal' | 'notFound'
+  | 'gymHub' | 'gymForm' | 'gymConsole' | 'gymMember' | 'gymWorkouts';
 
 const SKELETON_MAP: Record<RouteKey, React.ComponentType> = {
   dashboard: DashboardSkeleton,
@@ -32,6 +38,11 @@ const SKELETON_MAP: Record<RouteKey, React.ComponentType> = {
   landing: ScreenSkeleton,
   legal: ScreenSkeleton,
   notFound: ScreenSkeleton,
+  gymHub: GymHubSkeleton,
+  gymForm: GymFormSkeleton,
+  gymConsole: GymConsoleSkeleton,
+  gymMember: GymMemberSkeleton,
+  gymWorkouts: GymWorkoutMirrorSkeleton,
 };
 
 // Delay before showing any skeleton — avoids the "flash of loading" for fast
