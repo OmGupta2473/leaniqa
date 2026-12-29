@@ -1478,3 +1478,118 @@ button.gym-row:disabled:hover {
     animation: none !important;
   }
 }
+/* Workout Progress hero card — Gym hub top.
+   Highlight variant per standards §2.5. */
+
+.gym-workout-hero {
+  position: relative;
+  border-radius: 28px;
+  padding: 20px;
+  background: linear-gradient(
+    155deg,
+    rgba(212, 255, 0, 0.16) 0%,
+    rgba(212, 255, 0, 0.05) 46%,
+    rgba(212, 255, 0, 0.08) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(212, 255, 0, 0.24),
+    0 18px 40px -24px rgba(0, 0, 0, 0.9);
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.gym-workout-hero::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: linear-gradient(
+    145deg,
+    rgba(212, 255, 0, 0.40),
+    rgba(212, 255, 0, 0.06) 30%,
+    rgba(212, 255, 0, 0.02) 62%,
+    rgba(212, 255, 0, 0.14)
+  );
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+}
+
+.gym-workout-hero-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.gym-workout-hero-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+  background: rgba(212, 255, 0, 0.14);
+  color: #D4FF00;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.gym-workout-hero-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.gym-workout-hero-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.gym-workout-hero-desc {
+  margin: 2px 0 0;
+  font-size: 13px;
+  line-height: 1.4;
+  color: rgba(235, 235, 245, 0.62);
+}
+
+.gym-workout-hero-status {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: rgba(212, 255, 0, 0.92);
+  font-variant-numeric: tabular-nums;
+  min-height: 18px;
+}
+
+.gym-workout-hero-status.is-empty {
+  color: rgba(235, 235, 245, 0.55);
+  font-weight: 500;
+}
+
+.gym-workout-hero-status.is-error {
+  color: #FFB020;
+}
+
+.gym-workout-hero-cta {
+  width: 100%;
+  min-height: 52px;
+  text-decoration: none;
+}
+
+@media (min-width: 640px) {
+  .gym-workout-hero {
+    padding: 24px;
+  }
+  .gym-workout-hero-cta {
+    width: auto;
+    align-self: flex-start;
+    padding-left: 32px;
+    padding-right: 32px;
+  }
+}
