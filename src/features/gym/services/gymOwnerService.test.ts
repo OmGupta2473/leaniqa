@@ -76,6 +76,85 @@ describe('gymOwnerService.getMemberDetail', () => {
     expect(result.ok).toBe(true);
     expect(result.data).toBeNull();
   });
+
+  // Regression guard for the "owner mirror always locked" bug.
+  //
+  // Root cause: get_gym_member_detail (pre-20261229000001) was a legacy RPC
+  // that read consent from promo_redemptions and did NOT return share_workouts
+  // at all. gymOwnerService mapped the missing field to false via
+  // `row.share_workouts === true`, so GymOwnerWorkoutMirrorPage saw
+  // shareWorkouts=false and rendered "not shared" even when the member had
+  // toggled gym_members.share_workouts = true.
+  //
+  // This test pins the coercion: an RPC row without the share_workouts key
+  // MUST map to a boolean false (never undefined), because the page gate is
+  // `member.shareWorkouts === true`.
+  it('T-MD-5: RPC row without share_workouts → shareWorkouts coerced to false (regression)', async () => {
+    m.rpc.mockResolvedValue({
+      data: [
+        {
+          user_id: 'user-1',
+          name: 'Om Gupta',
+          redeemed_at: '2026-12-24T11:19:36Z',
+          premium_until: null,
+          membership_until: '2126-12-24T00:00:00Z',
+          share_meal_data: true,
+          share_name: true,
+          // share_workouts intentionally absent — pre-migration shape
+          consent_granted_at: '2026-12-29T07:57:25Z',
+          consent_revoked_at: null,
+          is_active: true,
+          has_meal_access: true,
+        },
+      ],
+      error: null,
+    });
+
+    const result = await gymOwnerService.getMemberDetail('gym-1', 'user-1');
+
+    expect(result.ok).toBe(true);
+    expect(result.data?.shareWorkouts).toBe(false);
+    expect(typeof result.data?.shareWorkouts).toBe('boolean');
+  });
+
+  // Positive twin of T-MD-5: after the migration, get_gym_member_detail
+  // returns share_workouts sourced from gym_members. Asserts the service
+  // preserves `true` through to the page-facing GymMember, so
+  // GymOwnerWorkoutMirrorPage.canFetchWorkouts becomes true and
+  // useMemberWorkouts actually fires.
+  it('T-MD-6: RPC row with share_workouts:true → shareWorkouts:true (post-migration)', async () => {
+    m.rpc.mockResolvedValue({
+      data: [
+        {
+          user_id: 'b1d69045-15b6-4617-9334-d1e558b2f418',
+          name: 'Om Gupta',
+          redeemed_at: '2026-12-24T11:19:36Z',
+          premium_until: null,
+          membership_until: '2126-12-24T00:00:00Z',
+          share_meal_data: true,
+          share_name: true,
+          share_workouts: true,
+          share_reports: true,
+          share_body_stats: true,
+          consent_granted_at: '2026-12-29T07:57:25Z',
+          consent_revoked_at: null,
+          is_active: true,
+          has_meal_access: true,
+        },
+      ],
+      error: null,
+    });
+
+    const result = await gymOwnerService.getMemberDetail(
+      '5c3c93f9-e547-4d8d-8c98-7193527d1fa5',
+      'b1d69045-15b6-4617-9334-d1e558b2f418',
+    );
+
+    expect(result.ok).toBe(true);
+    expect(result.data?.shareWorkouts).toBe(true);
+    expect(result.data?.isActive).toBe(true);
+    expect(result.data?.hasMealAccess).toBe(true);
+  });
 });
 
 describe('gymOwnerService.updateGym', () => {
