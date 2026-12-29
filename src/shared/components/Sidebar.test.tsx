@@ -31,11 +31,10 @@ beforeEach(() => vi.clearAllMocks());
 afterEach(() => cleanup());
 
 describe('Sidebar', () => {
-  it('exposes Gym and Workouts entries alongside the existing menu items', () => {
+  it('exposes Gym and the existing menu items, without a separate Workouts entry', () => {
     renderAt('/dashboard');
     expect(screen.getByLabelText('Gym')).toHaveAttribute('href', '/gym');
-    expect(screen.getByLabelText('Workouts')).toHaveAttribute('href', '/workouts');
-    // Sanity: the pre-existing items still render.
+    expect(screen.queryByLabelText('Workouts')).not.toBeInTheDocument();
     expect(screen.getByLabelText('Dashboard')).toHaveAttribute('href', '/dashboard');
     expect(screen.getByLabelText('Meals')).toHaveAttribute('href', '/meals');
     expect(screen.getByLabelText('Reports')).toHaveAttribute('href', '/reports');
@@ -44,18 +43,10 @@ describe('Sidebar', () => {
   it('marks Gym active on nested gym routes', () => {
     renderAt('/gym/abc-123');
     expect(screen.getByLabelText('Gym')).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByLabelText('Workouts')).not.toHaveAttribute('aria-current', 'page');
   });
 
-  it('marks Workouts active on nested workout routes', () => {
-    renderAt('/workouts/2026-12-28');
-    expect(screen.getByLabelText('Workouts')).toHaveAttribute('aria-current', 'page');
-    expect(screen.getByLabelText('Gym')).not.toHaveAttribute('aria-current', 'page');
-  });
-
-  it('does not mark Workouts active while on /gym', () => {
-    renderAt('/gym');
-    expect(screen.getByLabelText('Workouts')).not.toHaveAttribute('aria-current', 'page');
+  it('marks Gym active on /gym/workouts (Workouts is part of Gym)', () => {
+    renderAt('/gym/workouts');
     expect(screen.getByLabelText('Gym')).toHaveAttribute('aria-current', 'page');
   });
 });

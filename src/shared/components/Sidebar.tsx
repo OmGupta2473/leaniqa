@@ -14,7 +14,6 @@ import {
   LogOut,
   User,
   Dumbbell,
-  Activity,
 } from "lucide-react";
 import { supabase } from "@/shared/utils/supabase";
 import { useQueryClient } from "@tanstack/react-query";
@@ -27,7 +26,6 @@ const navItems = [
   { id: "/dashboard", icon: LayoutDashboard, label: "Dashboard" },
   { id: "/meals", icon: MessageSquare, label: "Meals", dot: true },
   { id: "/gym", icon: Dumbbell, label: "Gym" },
-  { id: "/workouts", icon: Activity, label: "Workouts" },
   { id: "/reports", icon: FileBarChart, label: "Reports" },
 ];
 

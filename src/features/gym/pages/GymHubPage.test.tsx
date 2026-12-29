@@ -57,7 +57,7 @@ describe('GymHubPage — Workout hero', () => {
     ).toBeTruthy();
     expect(
       screen.getByRole('link', { name: /open workouts/i }),
-    ).toHaveAttribute('href', '/workouts');
+    ).toHaveAttribute('href', '/gym/workouts');
   });
 
   it('shows the empty status when no workout logged today', async () => {
@@ -98,7 +98,7 @@ describe('GymHubPage — Workout hero', () => {
     await waitFor(() => expect(m.state).toHaveBeenCalled());
     const workoutLinks = screen
       .getAllByRole('link')
-      .filter((el) => el.getAttribute('href') === '/workouts');
+      .filter((el) => el.getAttribute('href') === '/gym/workouts');
     expect(workoutLinks).toHaveLength(1);
   });
 });

@@ -1,5 +1,5 @@
 import { memo } from 'react';
-import { MoreVertical, Plus } from 'lucide-react';
+import { Plus, Trash2 } from 'lucide-react';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import { springTap, transitionFadeSlide } from '@/features/reports/components/motion';
 import type { WorkoutExercise, WorkoutSet } from '../types';
@@ -67,11 +67,11 @@ function ExerciseCardImpl({
           {!readOnly && (
             <button
               type="button"
-              className="wk-icon-button wk-exercise-menu"
-              aria-label={`Remove ${exercise.exercise.name}`}
+              className="wk-icon-button wk-exercise-delete"
+              aria-label="Delete exercise"
               onClick={() => onRemoveExercise(exercise)}
             >
-              <MoreVertical size={18} aria-hidden="true" />
+              <Trash2 size={18} aria-hidden="true" />
             </button>
           )}
         </header>

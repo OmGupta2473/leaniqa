@@ -90,6 +90,7 @@ describe('C2 workout components', () => {
     expect(screen.getByText(/Exercise 1 : Flat Barbell Bench Press/)).toBeTruthy();
     expect(screen.getByText(/Set 2 :/)).toBeTruthy();
     expect(screen.getByText(/Last time: 40 kg x 8/)).toBeTruthy();
+    expect(screen.getByLabelText('Delete exercise')).toBeTruthy();
   });
 
   it('renders read-only exercise rows without mutation controls or Last time', () => {
@@ -104,7 +105,7 @@ describe('C2 workout components', () => {
         onRemoveExercise={() => undefined}
       />,
     );
-    expect(screen.queryByLabelText(/Remove Flat Barbell Bench Press/)).toBeNull();
+    expect(screen.queryByLabelText('Delete exercise')).toBeNull();
     expect(screen.queryByText(/Add weight and reps/)).toBeNull();
     expect(screen.queryByText(/Last time:/)).toBeNull();
   });

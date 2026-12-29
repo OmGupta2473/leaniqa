@@ -167,8 +167,13 @@
   line-height: 1.25;
 }
 
-.wk-exercise-menu {
+.wk-exercise-delete {
   justify-self: end;
+  color: #FF5C4D;
+}
+
+.wk-delete-sheet .wk-sheet-actions {
+  grid-template-columns: 1fr 1fr;
 }
 
 .wk-set-list {

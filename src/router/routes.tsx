@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { RouteObject, Outlet, ScrollRestoration } from 'react-router-dom';
+import { Navigate, RouteObject, Outlet, ScrollRestoration } from 'react-router-dom';
 import { ProtectedRoute } from './ProtectedRoute';
 import { GuestRoute } from './GuestRoute';
 import { RootRedirect } from './RootRedirect';
@@ -132,7 +132,8 @@ export const routes: RouteObject[] = [
               { path: '/meals/photo', element: <Suspense fallback={<PageSkeleton route="meals" />}><PhotoMealPage /></Suspense>, handle: { title: 'Photo Meal', description: 'Log a meal from a photo.' } },
               { path: '/meals/log', element: <Suspense fallback={<PageSkeleton route="meals" />}><MealLogPage /></Suspense>, handle: { title: 'Log a meal', description: 'Type naturally, I handle the rest.' } },
               { path: '/progress', element: <Suspense fallback={<PageSkeleton route="progress" />}><ProgressPage /></Suspense>, handle: { title: 'Progress', description: 'Track your long-term body transformation.' } },
-              { path: '/workouts', element: <Suspense fallback={<PageSkeleton route="progress" />}><WorkoutProgressPage /></Suspense>, handle: { title: 'Workout Progress', description: 'Log and review gym workouts.' } },
+              { path: '/gym/workouts', element: <Suspense fallback={<PageSkeleton route="progress" />}><WorkoutProgressPage /></Suspense>, handle: { title: 'Workout Progress', description: 'Log and review gym workouts.' } },
+              { path: '/workouts', element: <Navigate to="/gym/workouts" replace /> },
               { path: '/reports', element: <Suspense fallback={<PageSkeleton route="reports" />}><WeeklyReportPage /></Suspense>, handle: { title: 'Reports', description: 'Weekly compliance and activity report.' } },
               { path: '/profile', element: <Suspense fallback={<PageSkeleton route="profile" />}><ProfilePage /></Suspense>, handle: { title: 'Profile', description: 'Manage your LeanIQA profile.' } },
               { path: '/profile/gym-joined', element: <Suspense fallback={<PageSkeleton route="profile" />}><PromoJoinSuccessPage /></Suspense>, handle: { title: 'Welcome!', description: 'You joined a gym.' } },

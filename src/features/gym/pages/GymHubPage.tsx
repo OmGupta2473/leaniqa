@@ -89,7 +89,7 @@ function WorkoutHeroCard() {
       <p className={statusClass} role="status" aria-live="polite">
         {statusText}
       </p>
-      <Link to="/workouts" className="gym-primary-btn gym-workout-hero-cta">
+      <Link to="/gym/workouts" className="gym-primary-btn gym-workout-hero-cta">
         Open workouts
       </Link>
     </section>

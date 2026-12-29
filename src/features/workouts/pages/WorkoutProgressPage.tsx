@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Plus, AlertTriangle, WifiOff } from 'lucide-react';
+import { Plus, AlertTriangle, WifiOff, X } from 'lucide-react';
 import { MotionConfig } from 'motion/react';
 import { useNetworkConnectivity } from '@/shared/hooks/useNetworkConnectivity';
+import { BottomSheet } from '@/shared/components/BottomSheet';
 import { getKolkataDateString } from '@/shared/utils/timezone';
 import { useExerciseLibrary } from '../hooks/useExerciseLibrary';
 import { useWorkoutDay } from '../hooks/useWorkoutDay';
@@ -36,6 +37,9 @@ export function WorkoutProgressPage() {
   const [selectedExercise, setSelectedExercise] = useState<WorkoutExercise | null>(null);
   const [selectedSet, setSelectedSet] = useState<WorkoutSet | null>(null);
   const [highlightedExerciseId, setHighlightedExerciseId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<WorkoutExercise | null>(null);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const week = useWorkoutDay(weekStart, selectedDate);
   const library = useExerciseLibrary();
@@ -100,6 +104,22 @@ export function WorkoutProgressPage() {
   const canGoNext =
     getWorkoutWeekDays(weekStart)[6] < today;
 
+  const confirmDeleteExercise = async () => {
+    if (!deleteTarget || isDeleting) return;
+    setIsDeleting(true);
+    setDeleteError(null);
+    try {
+      await mutations.removeExercise(selectedDate, deleteTarget.exercise_id);
+      setDeleteTarget(null);
+    } catch (error) {
+      setDeleteError(
+        error instanceof Error ? error.message : 'Could not delete exercise.',
+      );
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <MotionConfig reducedMotion="user">
       <main className="wk-page">
@@ -153,8 +173,14 @@ export function WorkoutProgressPage() {
               );
               if (exercise) openAddSet(exercise);
             }}
-            onRemoveExercise={async (exerciseId) => {
-              await mutations.removeExercise(selectedDate, exerciseId);
+            onRemoveExercise={(exerciseId) => {
+              const exercise = week.day?.exercises.find(
+                (item) => item.exercise_id === exerciseId,
+              );
+              if (exercise) {
+                setDeleteError(null);
+                setDeleteTarget(exercise);
+              }
             }}
           />
         </div>
@@ -230,6 +256,79 @@ export function WorkoutProgressPage() {
             }
           />
         )}
+
+        <BottomSheet
+          isOpen={!!deleteTarget}
+          onClose={() => {
+            if (!isDeleting) {
+              setDeleteTarget(null);
+              setDeleteError(null);
+            }
+          }}
+          maxHeight="60dvh"
+          manageFocus
+          labelledBy="wk-delete-title"
+        >
+          {deleteTarget && (
+            <div className="wk-set-sheet wk-delete-sheet">
+              <header className="wk-sheet-header">
+                <div>
+                  <span className="wk-sheet-label">Delete exercise</span>
+                  <h2 id="wk-delete-title" className="wk-sheet-title">
+                    Delete {deleteTarget.exercise.name}?
+                  </h2>
+                  <p className="wk-sheet-exercise">
+                    Its {deleteTarget.sets.length}{' '}
+                    {deleteTarget.sets.length === 1 ? 'set' : 'sets'} will be
+                    removed from this day.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  className="wk-icon-button"
+                  aria-label="Close delete dialog"
+                  onClick={() => {
+                    if (!isDeleting) {
+                      setDeleteTarget(null);
+                      setDeleteError(null);
+                    }
+                  }}
+                  disabled={isDeleting}
+                >
+                  <X size={18} aria-hidden="true" />
+                </button>
+              </header>
+              {deleteError && (
+                <div className="wk-error wk-set-error" role="alert">
+                  <AlertTriangle size={16} aria-hidden="true" />
+                  <span>{deleteError}</span>
+                </div>
+              )}
+              <div className="wk-sheet-actions">
+                <button
+                  type="button"
+                  className="wk-secondary-button"
+                  onClick={() => {
+                    setDeleteTarget(null);
+                    setDeleteError(null);
+                  }}
+                  disabled={isDeleting}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  className="wk-delete-button"
+                  onClick={confirmDeleteExercise}
+                  disabled={isDeleting}
+                  aria-busy={isDeleting}
+                >
+                  {isDeleting ? 'Deleting…' : 'Delete'}
+                </button>
+              </div>
+            </div>
+          )}
+        </BottomSheet>
 
         {highlightedExerciseId && (
           <span className="wk-duplicate-focus" aria-live="polite">
