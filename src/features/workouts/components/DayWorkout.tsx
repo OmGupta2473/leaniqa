@@ -34,7 +34,7 @@ export function DayWorkout({
   error = null,
   offline = false,
   highlightedExerciseId = null,
-  readOnly = false,
+  readOnly = true,
   onRetry,
   onRefetchDay,
   onAddExercise,
@@ -102,16 +102,20 @@ export function DayWorkout({
         )}
         {!loading && !error && (!session || session.exercises.length === 0) && (
           <div className="wk-empty">
-            <div className="wk-empty-icon" aria-hidden="true">
-              <Plus size={20} />
-            </div>
-            <h2>No workout logged</h2>
-            <p>Add an exercise to start this workout.</p>
-            {!readOnly && (
-              <button type="button" className="wk-primary-button" onClick={onAddExercise}>
-                <Plus size={18} aria-hidden="true" />
-                Add exercise
-              </button>
+            {readOnly ? (
+              <p>No workout logged on this day.</p>
+            ) : (
+              <>
+                <div className="wk-empty-icon" aria-hidden="true">
+                  <Plus size={20} />
+                </div>
+                <h2>No workout logged</h2>
+                <p>Add an exercise to start this workout.</p>
+                <button type="button" className="wk-primary-button" onClick={onAddExercise}>
+                  <Plus size={18} aria-hidden="true" />
+                  Add exercise
+                </button>
+              </>
             )}
           </div>
         )}

@@ -8,7 +8,7 @@ export interface SetRowProps {
   readOnly?: boolean;
 }
 
-export function SetRow({ rank, set, onEdit, readOnly = false }: SetRowProps) {
+export function SetRow({ rank, set, onEdit, readOnly = true }: SetRowProps) {
   if (readOnly) {
     return (
       <div className="wk-set-row" aria-label={`Set ${rank}, ${set.weight_kg} kilograms by ${set.reps} reps`}>

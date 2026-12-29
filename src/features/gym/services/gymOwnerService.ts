@@ -37,6 +37,9 @@ export interface GymMember {
   membershipUntil: string;
   shareMealData: boolean;
   shareWorkouts: boolean;
+  /** True when the member consented to share their name. Optional so existing
+   *  callers that never read it do not have to set it. */
+  shareName?: boolean;
   consentGrantedAt: string | null;
   consentRevokedAt: string | null;
   /** computed at read time: membershipUntil > now */
@@ -552,6 +555,7 @@ async listOwnedGyms(): Promise<OwnedGym[]> {
         membershipUntil: end,
         shareMealData: row.share_meal_data,
         shareWorkouts: row.share_workouts === true,
+        shareName: row.share_name === true,
         consentGrantedAt: row.consent_granted_at,
         consentRevokedAt: row.consent_revoked_at,
         isActive: row.is_active,

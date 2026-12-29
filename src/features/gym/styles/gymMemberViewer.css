@@ -61,3 +61,28 @@
 @media (prefers-reduced-motion: reduce) {
   .gym-viewer-tabs button { transition: none; }
 }
+/* Workouts tab link — same visual shape as the tab buttons, but it is a
+   navigation link (not a toggle). */
+.gym-viewer-tabs-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 44px;
+  padding: 0 16px;
+  border-radius: 12px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+.gym-viewer-tabs-link:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(255, 255, 255, 0.92);
+}
+.gym-viewer-tabs-link:focus-visible {
+  outline: 2px solid #D4FF00;
+  outline-offset: 2px;
+}

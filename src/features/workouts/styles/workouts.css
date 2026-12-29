@@ -891,3 +891,90 @@ button.wk-set-row {
     transition: none;
   }
 }
+.wk-back-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 0 12px 0 4px;
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.wk-back-link:hover,
+.wk-back-link:focus-visible {
+  color: #fff;
+}
+
+.wk-back-link:focus-visible {
+  outline: 2px solid #D4FF00;
+  outline-offset: 2px;
+  border-radius: 8px;
+}/* ── Owner read-only mirror ─────────────────────────────────────── */
+
+.wk-mirror-header {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.wk-mirror-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
+.wk-mirror-title-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.wk-mirror-title {
+  margin: 0;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.15;
+  letter-spacing: -0.02em;
+  color: rgba(255, 255, 255, 0.92);
+}
+
+.wk-view-only-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(255, 255, 255, 0.72);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.wk-mirror-footnote {
+  margin: 8px 0 0;
+  color: rgba(255, 255, 255, 0.42);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.wk-empty.wk-locked {
+  min-height: 180px;
+  padding: 20px 16px;
+}
+
+.wk-empty.wk-locked h2 {
+  margin: 8px 0 4px;
+}
+
+.wk-empty.wk-locked p {
+  margin: 0;
+  max-width: 32ch;
+}

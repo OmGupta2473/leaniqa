@@ -2,27 +2,26 @@ import { useQuery } from '@tanstack/react-query';
 import { workoutService } from '../services/workoutService';
 
 /**
- * Bug 10: owner view.
- * - Query key is `ownerWorkouts` so the member-side flush invalidation of
- *   `['workouts', …]` cannot touch it.
- * - staleTime 5 min, gcTime 10 min, no auto-refetch on mount/focus/reconnect.
- *   Every RPC call writes an audit row; the owner triggers one only by
- *   navigating or pressing Refresh.
- * - The persister's `shouldDehydrateQuery` whitelist excludes this key, so
- *   it is never written to localStorage (third-party data must not outlive
- *   consent). `authService.clearCaches()` drops it on sign-out.
+ * Owner mirror query for one visible week. One RPC call per visible week; the
+ * server caps the window at 31 days. Cache key includes both dates so
+ * revisiting an already-fetched week hits cache and never fires the RPC again.
+ *
+ * Every RPC call writes an audit row → no auto-refetch on mount/focus/reconnect.
+ * Manual Refresh calls refetch() explicitly.
  */
 export function useMemberWorkouts(
   gymId: string,
   memberId: string,
   fromDate: string,
   toDate: string,
+  options?: { enabled?: boolean },
 ) {
+  const gate = options?.enabled ?? true;
   return useQuery({
     queryKey: ['ownerWorkouts', 'member', gymId, memberId, fromDate, toDate],
     queryFn: () =>
       workoutService.getMemberWorkouts(gymId, memberId, fromDate, toDate),
-    enabled: !!gymId && !!memberId && !!fromDate && !!toDate,
+    enabled: !!gymId && !!memberId && !!fromDate && !!toDate && gate,
     staleTime: 300_000,
     gcTime: 600_000,
     refetchOnMount: false,

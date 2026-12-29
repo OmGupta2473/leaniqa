@@ -23,7 +23,7 @@ function ExerciseCardImpl({
   exercise,
   position,
   lastTime,
-  readOnly = false,
+  readOnly = true,
   highlighted = false,
   index = 0,
   onEditSet,

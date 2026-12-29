@@ -66,7 +66,7 @@ describe('C2 workout components', () => {
   });
 
   it('renders set copy in the written spec format', () => {
-    render(<SetRow rank={1} set={exercise.sets[0]} onEdit={() => undefined} />);
+    render(<SetRow rank={1} set={exercise.sets[0]} readOnly={false} onEdit={() => undefined} />);
     expect(screen.getByRole('button', { name: /Edit set 1/i }).textContent).toContain(
       'Set 1 : 40 kg x 8 reps',
     );
@@ -77,11 +77,12 @@ describe('C2 workout components', () => {
       <ExerciseCard
         exercise={exercise}
         position={1}
-              lastTime={{
-        exerciseId: 'exercise-1',
-        workoutDate: '2026-12-21',
-        sets: [{ setNumber: 1, weightKg: 40, reps: 8 }],
-      }}
+        readOnly={false}
+        lastTime={{
+          exerciseId: 'exercise-1',
+          workoutDate: '2026-12-21',
+          sets: [{ setNumber: 1, weightKg: 40, reps: 8 }],
+        }}
         onEditSet={() => undefined}
         onAddSet={() => undefined}
         onRemoveExercise={() => undefined}
@@ -148,6 +149,7 @@ describe('C2 workout components', () => {
       <DayWorkout
         workoutDate="2026-12-28"
         session={null}
+        readOnly={false}
         loading
         onRetry={() => undefined}
         onAddExercise={() => undefined}
@@ -162,6 +164,7 @@ describe('C2 workout components', () => {
       <DayWorkout
         workoutDate="2026-12-28"
         session={null}
+        readOnly={false}
         offline
         onRetry={() => undefined}
         onAddExercise={() => undefined}
