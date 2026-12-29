@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, Lock, UserRound } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, ChevronRight, Lock, UserRound } from 'lucide-react';
 import { MealLoggerPage } from '@/features/nutrition/pages/MealLoggerPage';
 import { WeeklyReportPage } from '@/features/reports/pages/WeeklyReportPage';
 import { gymService } from '../services/gymService';
@@ -122,6 +122,21 @@ export function GymPrivacyMemberPage() {
                   {label}
                 </button>
               ))}
+              <Link
+                to={`/gym/${gymId}/member/${memberId}/workouts`}
+                className="gym-viewer-tabs-link"
+                aria-label={
+                  person.share_workouts === true
+                    ? 'Workouts'
+                    : 'Workouts — not shared'
+                }
+              >
+                {person.share_workouts !== true && (
+                  <Lock size={12} aria-hidden="true" />
+                )}
+                <span>Workouts</span>
+                <ChevronRight size={14} aria-hidden="true" />
+              </Link>
             </nav>
 
             {!planActive ? (
@@ -159,6 +174,13 @@ export function GymPrivacyMemberPage() {
             ) : (
               <SectionCard title="Member overview">
                 <p className="gym-caption">
+                  {nameShared &&
+                    typeof person?.display_name === 'string' &&
+                    person.display_name !== 'Member' && (
+                      <>
+                        <strong>{person.display_name}</strong> ·{' '}
+                      </>
+                    )}
                   Joined{' '}
                   {new Date(joinedAt).toLocaleDateString('en-IN')}.
                 </p>
@@ -187,6 +209,22 @@ export function GymPrivacyMemberPage() {
                           ? '—'
                           : `${String(person.weight)} kg`
                       }
+                    />
+                    <StatCard
+                      label="Activity"
+                      value={formatActivityLevel(person.activity_level)}
+                    />
+                    <StatCard
+                      label="Maintenance"
+                      value={
+                        person.maintenance_kcal == null
+                          ? '—'
+                          : `${String(person.maintenance_kcal)} kcal`
+                      }
+                    />
+                    <StatCard
+                      label="Plan"
+                      value={formatGoalType(person.goal_type)}
                     />
                   </div>
                 ) : (
@@ -232,5 +270,38 @@ function Locked({ title }: { title: string }) {
         body="The member controls this choice."
       />
     </SectionCard>
+  );
+}
+
+function formatActivityLevel(value: unknown): string {
+  if (typeof value !== 'string' || value.trim() === '') return '—';
+  return value
+    .trim()
+    .replace(/[_-]+/g, ' ')
+    .replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+function formatGoalType(value: unknown): string {
+  if (typeof value !== 'string' || value.trim() === '') return '—';
+  const key = value.trim().toLowerCase();
+  const map: Record<string, string> = {
+    cut: 'Cut',
+    cutting: 'Cut',
+    cut_phase: 'Cut',
+    gain: 'Gain',
+    gaining: 'Gain',
+    bulk: 'Bulk',
+    bulking: 'Bulk',
+    maintain: 'Maintain',
+    maintenance: 'Maintain',
+    recomp: 'Recomp',
+    recomposition: 'Recomp',
+  };
+  return (
+    map[key] ??
+    value
+      .trim()
+      .replace(/[_-]+/g, ' ')
+      .replace(/\b\w/g, (c) => c.toUpperCase())
   );
 }
