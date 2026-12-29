@@ -54,6 +54,7 @@ describe('promoService.redeem', () => {
       membershipUntil: '2026-12-05T12:00:00Z',   // was premiumUntil
       shareMealData: true,
       shareName: true,
+      shareWorkouts: false,
     });
 
     // NEW CONTRACT: Client-side timestamps are null. The authoritative

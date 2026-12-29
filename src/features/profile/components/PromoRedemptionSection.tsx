@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { motion } from 'motion/react';
@@ -7,6 +7,7 @@ import { promoService, type PromoRedemption } from '../services/promoService';
 import { gymOwnerService } from '@/features/gym/services/gymOwnerService';
 import { useToast } from '@/shared/components/Toast';
 import { haptics } from '@/shared/utils/haptics';
+import { gymService, type GymResult } from '@/features/gym/services/gymService';
 
 const QUERY_KEY = ['promoRedemption'] as const;
 
@@ -234,9 +235,21 @@ function ActiveOrExpiredCard({ redemption }: { redemption: PromoRedemption }) {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const isActive = new Date(redemption.membershipUntil) > new Date();
+  const memberState = useQuery({
+    queryKey: ['gym', 'member-state'],
+    queryFn: gymService.state,
+  });
+  const matchingState = memberState.data?.ok
+    ? memberState.data.data.find((state) => state.gym_id === redemption.gymId)
+    : undefined;
+  const [shareWorkouts, setShareWorkouts] = useState(false);
+
+  useEffect(() => {
+    if (matchingState) setShareWorkouts(matchingState.share_workouts);
+  }, [matchingState?.share_workouts, matchingState?.gym_id]);
 
   const consentMutation = useMutation({
-    mutationFn: ({ mealData, name }: { mealData: boolean, name: boolean }) => 
+    mutationFn: ({ mealData, name }: { mealData: boolean; name: boolean }) =>
       promoService.setConsent(mealData, name),
     onSuccess: async (result) => {
       if (result.ok) {
@@ -253,18 +266,54 @@ function ActiveOrExpiredCard({ redemption }: { redemption: PromoRedemption }) {
   });
 
   const handleToggleMealData = () => {
-    consentMutation.mutate({ 
-      mealData: !redemption.shareMealData, 
-      name: redemption.shareName 
+    consentMutation.mutate({
+      mealData: !redemption.shareMealData,
+      name: redemption.shareName,
     });
   };
 
   const handleToggleName = () => {
-    consentMutation.mutate({ 
-      mealData: redemption.shareMealData, 
-      name: !redemption.shareName 
+    consentMutation.mutate({
+      mealData: redemption.shareMealData,
+      name: !redemption.shareName,
     });
   };
+
+  const workoutConsentMutation = useMutation<
+    GymResult<null> & { next: boolean },
+    Error,
+    boolean
+  >({
+    mutationFn: (next: boolean) => {
+      if (!matchingState) {
+        return Promise.resolve({
+          ok: false,
+          code: 'member_not_found',
+          message: 'This gym membership is not available for workout sharing.',
+          next,
+        });
+      }
+      return gymService
+        .updateSharing({
+          ...matchingState,
+          share_workouts: next,
+        })
+        .then((result) => ({ ...result, next }));
+    },
+    onSuccess: async (result) => {
+      if (result.ok) {
+        setShareWorkouts(result.next);
+        haptics.tap();
+        await queryClient.invalidateQueries({ queryKey: ['gym', 'member-state'] });
+      } else {
+        toast({
+          type: 'error',
+          message: result.message,
+          duration: 4000,
+        });
+      }
+    },
+  });
 
   return (
     <motion.section
@@ -325,6 +374,7 @@ function ActiveOrExpiredCard({ redemption }: { redemption: PromoRedemption }) {
         </div>
       )}
 
+      {/* Meal sharing */}
       <div className="flex items-center justify-between gap-4 mt-4 pt-4 border-t border-[rgba(255,255,255,0.06)]">
         <div className="min-w-0">
           <div className="text-[clamp(0.8rem,2.1dvh,0.95rem)] font-semibold text-white leading-tight">
@@ -352,6 +402,7 @@ function ActiveOrExpiredCard({ redemption }: { redemption: PromoRedemption }) {
         </button>
       </div>
 
+      {/* Profile name */}
       <div className="flex items-center justify-between gap-4 mt-4 pt-4 border-t border-[rgba(255,255,255,0.06)]">
         <div className="min-w-0">
           <div className="text-[clamp(0.8rem,2.1dvh,0.95rem)] font-semibold text-white leading-tight">
@@ -374,6 +425,37 @@ function ActiveOrExpiredCard({ redemption }: { redemption: PromoRedemption }) {
           <span
             className={`absolute left-1 top-1 w-5 h-5 rounded-full bg-white shadow transition-all duration-200 ${
               redemption.shareName ? 'translate-x-5' : 'translate-x-0'
+            }`}
+          />
+        </button>
+      </div>
+
+      {/* Workout progress */}
+      <div className="flex items-center justify-between gap-4 mt-4 pt-4 border-t border-[rgba(255,255,255,0.06)]">
+        <div className="min-w-0">
+          <div className="text-[clamp(0.8rem,2.1dvh,0.95rem)] font-semibold text-white leading-tight">
+            Share workout progress with my gym
+          </div>
+          <div className="text-[clamp(0.65rem,1.7dvh,0.78rem)] text-zinc-500 leading-snug mt-0.5">
+            The owner sees exercises, sets, weights, reps and dates since you
+            joined. Notes are not shared. Every view is logged. You can turn it
+            off anytime.
+          </div>
+        </div>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={shareWorkouts}
+          aria-label="Share workout progress with my gym"
+          onClick={() => workoutConsentMutation.mutate(!shareWorkouts)}
+          disabled={workoutConsentMutation.isPending}
+          className={`relative w-12 h-7 rounded-full shrink-0 transition-colors disabled:opacity-50 min-h-[44px] ${
+            shareWorkouts ? 'bg-[#D4FF00]' : 'bg-zinc-700'
+          }`}
+        >
+          <span
+            className={`absolute left-1 top-[calc(50%-10px)] w-5 h-5 rounded-full bg-white shadow transition-all duration-200 ${
+              shareWorkouts ? 'translate-x-5' : 'translate-x-0'
             }`}
           />
         </button>

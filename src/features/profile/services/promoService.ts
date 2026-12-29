@@ -14,6 +14,7 @@ export interface PromoRedemption {
   stackedOnSource: 'paid' | 'promo' | 'none';
   redeemedAt: string;
   shareMealData: boolean;
+  shareWorkouts: boolean;
   shareName: boolean;
   consentGrantedAt: string | null;
   consentRevokedAt: string | null;
@@ -78,6 +79,7 @@ export const promoService = {
           stackedOnSource: data.stacked_on_source,
           redeemedAt: new Date().toISOString(),
           shareMealData: data.share_meal_data === true,
+          shareWorkouts: false,
           shareName: data.share_name === true,
           consentGrantedAt: null,
           consentRevokedAt: null,
@@ -130,6 +132,7 @@ export const promoService = {
       stackedOnSource: r.stacked_on_source as 'paid' | 'promo' | 'none',
       redeemedAt: r.redeemed_at,
       shareMealData: r.share_meal_data,
+      shareWorkouts: false,
       shareName: r.share_name,
       consentGrantedAt: r.consent_granted_at,
       consentRevokedAt: r.consent_revoked_at,

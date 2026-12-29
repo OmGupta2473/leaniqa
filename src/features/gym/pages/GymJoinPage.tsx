@@ -6,13 +6,14 @@ import { gymService, type GymStateRow } from '../services/gymService';
 import { SectionCard, SkeletonRows } from '../components/ui';
 import '../styles/gymOwner.css';
 
-const defaults = {
+export const GYM_JOIN_CONSENT_DEFAULTS = {
   share_name: true,
   share_meals: false,
   share_reports: false,
   share_body_stats: false,
+  share_workouts: false,
 };
-const options: Array<[keyof typeof defaults, string, string]> = [
+const options: Array<[keyof typeof GYM_JOIN_CONSENT_DEFAULTS, string, string]> = [
   [
     'share_name',
     'Share my name',
@@ -29,12 +30,17 @@ const options: Array<[keyof typeof defaults, string, string]> = [
     'Share body stats',
     'Age, height and weight. Off by default.',
   ],
+  [
+    'share_workouts',
+    'Share workout progress with my gym',
+    'The owner sees exercises, sets, weights, reps and dates since you joined. Notes are never shared. Every view is logged. You can turn it off anytime.',
+  ],
 ];
 
 export function GymJoinPage() {
   const queryClient = useQueryClient();
   const [code, setCode] = useState('');
-  const [consents, setConsents] = useState(defaults);
+  const [consents, setConsents] = useState({ ...GYM_JOIN_CONSENT_DEFAULTS });
   const [message, setMessage] = useState('');
   const state = useQuery({
     queryKey: ['gym', 'member-state'],
@@ -60,6 +66,7 @@ export function GymJoinPage() {
     member?.share_meals,
     member?.share_reports,
     member?.share_body_stats,
+    member?.share_workouts,
   ]);
   const refresh = () => {
     void queryClient.invalidateQueries({ queryKey: ['gym'] });

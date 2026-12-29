@@ -4,15 +4,17 @@ import type { DbMealLog, DbWeeklyReport } from '@/shared/types/supabase';
 export type GymErrorCode = 'not_authenticated' | 'not_gym_owner' | 'subscription_required' | 'gym_paused' | 'invalid_code' | 'code_rate_limited' | 'plan_required' | 'already_member' | 'request_pending' | 'request_not_found' | 'request_not_pending' | 'member_not_sharing' | 'member_not_found' | 'invalid_name' | 'invalid_request' | 'invalid_amount' | 'name_taken' | 'name_consent_required' | 'gym_request_limit' | 'cannot_join_own_gym' | 'subscription_exists' | 'gym_not_resumable' | 'rate_limited' | 'gym_create_failed' | 'subscription_attach_failed' | 'razorpay_cancel_failed' | 'gym_setup_required' | 'active_subscription_exists' | 'one_time_period_active' | 'one_time_order_pending' | 'payment_misconfiguration' | 'db_error' | 'server_error' | 'razorpay_create_failed' | 'razorpay_order_invalid' | 'order_register_failed' | 'order_not_found' | 'invalid_signature' | 'payment_not_captured' | 'payment_verification_failed' | 'payment_apply_failed' | 'network' | 'unknown';
 export type GymResult<T> = { ok: true; data: T; code?: undefined; message?: undefined } | { ok: false; code: GymErrorCode; message: string; data?: undefined };
 export interface GymRow { gym_id: string; gym_name: string; gym_status: string; billing_status: string; current_period_end: string | null; cancel_at_cycle_end: boolean; last_payment_status: string | null; join_code: string | null; member_count: number | null; }
-export interface GymMemberRow { user_id: string; display_name: string; joined_at: string; share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean; plan_active: boolean; }
-export interface GymStateRow { gym_id: string; gym_name: string; membership_status: string | null; request_status: string | null; request_id: string | null; joined_at: string | null; share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean; gym_paused: boolean; requested_at: string | null; }
-export interface JoinRequestRow { request_id: string; user_id: string; requester_name: string; requested_at: string; share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean; }
+export interface GymMemberRow { user_id: string; display_name: string; joined_at: string; share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean; share_workouts: boolean; plan_active: boolean; }
+export interface GymStateRow { gym_id: string; gym_name: string; membership_status: string | null; request_status: string | null; request_id: string | null; joined_at: string | null; share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean; share_workouts: boolean; gym_paused: boolean; requested_at: string | null; }
+export interface JoinRequestRow { request_id: string; user_id: string; requester_name: string; requested_at: string; share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean; share_workouts: boolean; }
 export interface GymMemberMealContext { joined_at: string; goal_type: 'cut' | 'recomp' | 'bulk' | null; target_kcal: number | null; protein_target: number | null; carbs_target: number | null; fat_target: number | null; first_meal_date: string | null; }
 export interface GymMemberDailyMetric { user_id: string; date: string; target_calories: number; actual_calories: number; target_protein: number; actual_protein: number; score: number; goal_type: 'cut' | 'recomp' | 'bulk' | null; }
 export interface GymMemberWeightLog { date: string; weight: number; body_fat: number | null; }
 export interface GymMemberReportDailyData { date: string; calories: number; protein_g: number; carbs_g: number; fat_g: number; weight: number | null; body_fat: number | null; }
 export interface GymOneTimeOrder { gym_id: string; order_id: string; amount: number; currency: 'INR'; duration_days: 30; razorpay_key_id: string; }
 export interface GymBillingHistoryRow { payment_type: 'subscription' | 'one_time'; amount_paise: number; currency: 'INR'; razorpay_subscription_id: string | null; razorpay_order_id: string | null; razorpay_payment_id: string; period_start: string; period_end: string; created_at: string; }
+
+export const GYM_WORKOUT_CONSENT_DEFAULT = false;
 
 const messages: Record<GymErrorCode, string> = {
   not_authenticated: 'Please sign in again.', not_gym_owner: 'You do not manage this gym.',
@@ -88,21 +90,37 @@ export function buildGymPaymentRequest(gymId: string | undefined, name: string):
   return { name: name.trim() };
 }
 
+export function buildGymConsentArgs(consents: {
+  share_name: boolean;
+  share_meals: boolean;
+  share_reports: boolean;
+  share_body_stats: boolean;
+  share_workouts: boolean;
+}) {
+  return {
+    p_share_name: consents.share_name,
+    p_share_meals: consents.share_meals,
+    p_share_reports: consents.share_reports,
+    p_share_body_stats: consents.share_body_stats,
+    p_share_workouts: consents.share_workouts,
+  };
+}
+
 export const gymService = {
   async owned(): Promise<GymResult<GymRow[]>> { return rpc('gym_privacy_list_owned'); },
   async members(gymId: string): Promise<GymResult<GymMemberRow[]>> { return rpc('gym_privacy_list_members', { p_gym_id: gymId }); },
   async state(): Promise<GymResult<GymStateRow[]>> { return rpc('gym_privacy_my_state'); },
   async canJoin(): Promise<GymResult<boolean>> { return rpc('gym_current_user_can_join'); },
   async requests(gymId: string): Promise<GymResult<JoinRequestRow[]>> { return rpc('list_join_requests', { p_gym_id: gymId }); },
-  async submit(code: string, consents: { share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean }): Promise<GymResult<string | null>> {
-    const result = await rpc<string | null>('submit_join_request', { p_code: code.trim().toUpperCase(), p_share_name: consents.share_name, p_share_meals: consents.share_meals, p_share_reports: consents.share_reports, p_share_body_stats: consents.share_body_stats });
+  async submit(code: string, consents: { share_name: boolean; share_meals: boolean; share_reports: boolean; share_body_stats: boolean; share_workouts: boolean }): Promise<GymResult<string | null>> {
+    const result = await rpc<string | null>('submit_join_request', { p_code: code.trim().toUpperCase(), ...buildGymConsentArgs(consents) });
     if (result.ok && result.data == null) return { ok: false, code: 'invalid_code', message: messages.invalid_code };
     return result;
   },
   async decide(requestId: string, approve: boolean) { return rpc<string>('decide_join_request', { p_request_id: requestId, p_approve: approve }); },
   async cancelRequest(requestId: string) { return rpc<null>('cancel_join_request', { p_request_id: requestId }); },
   async leave() { return rpc<null>('leave_gym'); },
-  async updateSharing(c: GymStateRow) { return rpc<null>('update_my_sharing', { p_share_name: c.share_name, p_share_meals: c.share_meals, p_share_reports: c.share_reports, p_share_body_stats: c.share_body_stats }); },
+  async updateSharing(c: GymStateRow) { return rpc<null>('update_my_sharing', buildGymConsentArgs(c)); },
   async remove(gymId: string, userId: string) { return rpc<null>('remove_member', { p_gym_id: gymId, p_member_user_id: userId }); },
   async rotate(gymId: string) { return rpc<string>('rotate_join_code', { p_gym_id: gymId }); },
   async createSubscription(name: string, gymId?: string): Promise<GymResult<{ gym_id: string; subscription_id: string; short_url: string | null; razorpay_key_id: string | null }>> {

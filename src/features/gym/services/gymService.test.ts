@@ -1,5 +1,35 @@
 import { describe, expect, it } from 'vitest';
-import { gymErrorCode, buildGymPaymentRequest } from './gymService';
+import { gymErrorCode, buildGymPaymentRequest, buildGymConsentArgs, GYM_WORKOUT_CONSENT_DEFAULT } from './gymService';
+
+describe('Gym consent request building', () => {
+  it('defaults workout sharing off', () => {
+    expect(GYM_WORKOUT_CONSENT_DEFAULT).toBe(false);
+  });
+  it('passes all five explicit workout consent arguments', () => {
+    expect(buildGymConsentArgs({
+      share_name: true,
+      share_meals: false,
+      share_reports: true,
+      share_body_stats: false,
+      share_workouts: true,
+    })).toEqual({
+      p_share_name: true,
+      p_share_meals: false,
+      p_share_reports: true,
+      p_share_body_stats: false,
+      p_share_workouts: true,
+    });
+  });
+  it('defaults workout sharing to false when the caller provides it false', () => {
+    expect(buildGymConsentArgs({
+      share_name: true,
+      share_meals: false,
+      share_reports: false,
+      share_body_stats: false,
+      share_workouts: false,
+    }).p_share_workouts).toBe(false);
+  });
+});
 
 describe('Gym payment request building', () => {
   it('uses gym_id for existing gyms', () => {
