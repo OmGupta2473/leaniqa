@@ -145,10 +145,19 @@ export function ProfilePage() {
   const { data: goal } = useQuery({ queryKey: ['goal'], queryFn: () => profileService.getGoal() });
 
   const { profileData: calculated } = useCalculatedProfile();
-  const { data: subscription } = useQuery({
+    const {
+    data: subscription,
+    isPending: subscriptionPending,
+    refetch: refetchSubscription,
+  } = useQuery({
     queryKey: ['subscription'],
     queryFn: () => subscriptionService.getSubscriptionStatus()
   });
+  // getSubscriptionStatus catches transport errors internally and returns
+  // EMPTY_STATUS with status='error'. React Query's isError never fires, so
+  // fold that signal into our own flag — otherwise a slow/failed/offline
+  // fetch renders as "Free plan" and shocks a paying user.
+  const subscriptionError = subscription?.status === 'error';
 
   const resetMutation = useMutation({
     mutationFn: async () => {
@@ -481,7 +490,34 @@ export function ProfilePage() {
               <div className="text-[clamp(0.65rem,1.7dvh,0.78rem)] uppercase tracking-wider text-zinc-500 mb-[clamp(0.5rem,1.4dvh,0.75rem)]">
                 Subscription
               </div>
-              {subscription?.effectiveStatus === 'promo_active' ? (
+                            {subscriptionPending ? (
+                <div
+                  role="status"
+                  aria-label="Loading your plan"
+                  aria-busy="true"
+                  className="space-y-3"
+                >
+                  <div className="h-5 w-32 rounded bg-white/[0.04] animate-pulse motion-reduce:animate-none" />
+                  <div className="h-4 w-48 rounded bg-white/[0.04] animate-pulse motion-reduce:animate-none" />
+                  <div className="h-11 w-full rounded-full bg-white/[0.04] animate-pulse motion-reduce:animate-none" />
+                </div>
+              ) : subscriptionError ? (
+                <div role="alert" className="space-y-2">
+                  <div className="text-[clamp(0.9rem,2.3dvh,1.05rem)] font-semibold text-white">
+                    Couldn't load your plan
+                  </div>
+                  <div className="text-[clamp(0.7rem,1.8dvh,0.82rem)] text-zinc-400">
+                    Check your connection and try again.
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void refetchSubscription()}
+                    className="w-full py-2.5 rounded-full bg-zinc-900/80 border border-zinc-800 text-white text-[clamp(0.75rem,2dvh,0.9rem)] font-semibold hover:bg-zinc-800 transition-colors min-h-[44px]"
+                  >
+                    Retry
+                  </button>
+                </div>
+              ) : subscription?.effectiveStatus === 'promo_active' ? (
                 <>
                   <div className="flex items-start justify-between gap-3 mb-4">
                     <div className="min-w-0">
