@@ -12,11 +12,11 @@ import { gymService } from '../services/gymService';
 import { gymBillingPresentation } from '../utils/gymBillingPresentation';
 import {
   SectionCard,
-  SkeletonRows,
   StatusChip,
   type StatusChipTone,
 } from '../components/ui';
 import { useTodayWorkoutSummary } from '@/features/workouts/hooks/useTodayWorkoutSummary';
+import { GymHubBodySkeleton } from '@/shared/components/Skeletons';
 import '../styles/gymOwner.css';
 
 function ActionRow({
@@ -116,12 +116,12 @@ export function GymHubPage() {
     owned.data && !owned.data.ok
       ? owned.data.message
       : member.data && !member.data.ok
-      ? member.data.message
-      : eligibility.data && !eligibility.data.ok
-      ? eligibility.data.message
-      : owned.isError || member.isError || eligibility.isError
-      ? 'Could not load gym details. Check your connection and retry.'
-      : null;
+        ? member.data.message
+        : eligibility.data && !eligibility.data.ok
+          ? eligibility.data.message
+          : owned.isError || member.isError || eligibility.isError
+            ? 'Could not load gym details. Check your connection and retry.'
+            : null;
 
   return (
     <main className="gym-page page-enter min-h-[100dvh] px-4 pb-28 pt-6">
@@ -135,11 +135,11 @@ export function GymHubPage() {
         {/* Hero at the very top for every user state */}
         <WorkoutHeroCard />
 
-        {(owned.isLoading || member.isLoading || eligibility.isLoading) && (
-          <div aria-label="Loading gym" aria-busy="true">
-            <SkeletonRows count={2} />
-          </div>
-        )}
+{(owned.isLoading || member.isLoading || eligibility.isLoading) && (
+  <div aria-label="Loading gym" aria-busy="true">
+    <GymHubBodySkeleton />
+  </div>
+)}
 
         {error && (
           <section className="gym-glass" role="alert">
@@ -168,10 +168,10 @@ export function GymHubPage() {
                 gym.gym_status === 'paused'
                   ? 'paused'
                   : gym.gym_status === 'pending_payment'
-                  ? 'pending'
-                  : gym.cancel_at_cycle_end
-                  ? 'info'
-                  : 'active';
+                    ? 'pending'
+                    : gym.cancel_at_cycle_end
+                      ? 'info'
+                      : 'active';
               return (
                 <Link
                   key={gym.gym_id}
