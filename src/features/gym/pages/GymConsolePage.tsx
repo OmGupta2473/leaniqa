@@ -31,6 +31,7 @@ import {
   type SegmentedTabItem,
   type StatusChipTone,
 } from '../components/ui';
+import { GymConsoleSkeleton } from '@/shared/components/Skeletons';
 import { RequestsPanel } from '../components/RequestsPanel';
 import { CoownersPanel } from '../components/CoownersPanel';
 import '../styles/gymOwner.css';
@@ -305,14 +306,8 @@ export function GymConsolePage() {
 
   /* ── Early returns (unchanged logic) ──────────────────────────────── */
 
-  if (gyms.isLoading) {
-    return (
-      <main className="gym-page min-h-[100dvh] px-4 pb-28 pt-6">
-        <div className="mx-auto w-full max-w-[880px]">
-          <SkeletonRows count={2} />
-        </div>
-      </main>
-    );
+  if (gyms.isLoading || creator.isLoading) {
+    return <GymConsoleSkeleton />;
   }
   if (!gym) {
     return (
