@@ -50,6 +50,14 @@ const SKELETON_MAP: Record<RouteKey, React.ComponentType> = {
 // whether a frame was delayed.
 const SHOW_DELAY_MS = 200;
 
+// Routes whose skeleton must appear immediately. Gym routes use gym-specific
+// skeletons that match their page-level loading UI, so an immediate fallback
+// is visually continuous. Gym form routes have no query-level loading state,
+// so the route skeleton is their only indicator — delaying it looks "stuck".
+const IMMEDIATE_ROUTES: RouteKey[] = [
+  'gymHub', 'gymForm', 'gymConsole', 'gymMember', 'gymWorkouts',
+];
+
 // After this long, add a small "Still loading…" hint above the skeleton. Only
 // applies when the skeleton is already showing.
 const SLOW_HINT_MS = 3000;
@@ -59,13 +67,15 @@ interface PageSkeletonProps {
 }
 
 export function PageSkeleton({ route }: PageSkeletonProps) {
-  const [visible, setVisible] = useState(false);
+  const immediate = IMMEDIATE_ROUTES.includes(route);
+  const [visible, setVisible] = useState(immediate);
   const [slow, setSlow] = useState(false);
 
   useEffect(() => {
+    if (immediate) return;
     const t = setTimeout(() => setVisible(true), SHOW_DELAY_MS);
     return () => clearTimeout(t);
-  }, []);
+  }, [immediate]);
 
   useEffect(() => {
     if (!visible) return;

@@ -760,6 +760,41 @@ export function GymHubSkeleton() {
   );
 }
 
+// Partial skeleton — gym cards + action cards only, no page wrapper, no
+// header. Use inside GymHubPage's loading branch, where the real header
+// and WorkoutHeroCard are already rendered above.
+export function GymHubBodySkeleton() {
+  return (
+    <>
+      {[1, 2].map((i) => (
+        <div
+          key={i}
+          className="rounded-[24px] p-5 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)]"
+        >
+          <div className="flex justify-between items-start mb-3">
+            <div className={`h-[18px] w-32 ${shimmerBlock} rounded-lg`} />
+            <div className={`h-[22px] w-16 ${shimmerBlock} rounded-full`} />
+          </div>
+          <div className={`h-[13px] w-44 ${shimmerBlock} rounded mb-4`} />
+          <div className={`h-[44px] w-full ${shimmerBlock} rounded-full`} />
+        </div>
+      ))}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {[1, 2].map((i) => (
+          <div
+            key={i}
+            className="rounded-[24px] p-5 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)]"
+          >
+            <div className={`h-[44px] w-12 ${shimmerBlock} rounded-xl mb-3`} />
+            <div className={`h-[16px] w-28 ${shimmerBlock} rounded-lg mb-1`} />
+            <div className={`h-[13px] w-40 ${shimmerBlock} rounded`} />
+          </div>
+        ))}
+      </div>
+    </>
+  );
+}
+
 export function GymFormSkeleton() {
   return (
     <div className="page-enter min-h-[100dvh] bg-[#0A0A0A] px-4 pb-[calc(100px+env(safe-area-inset-bottom))] pt-[calc(env(safe-area-inset-top)+20px)]">
@@ -773,13 +808,22 @@ export function GymFormSkeleton() {
           <div className={`h-[14px] w-3/4 ${shimmerBlock} rounded`} />
         </div>
 
-        <div className="rounded-[24px] p-5 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)]">
-          <div className={`h-[12px] w-16 ${shimmerBlock} rounded mb-2`} />
-          <div className={`h-[48px] w-full ${shimmerBlock} rounded-xl mb-2`} />
-          <div className={`h-[13px] w-56 ${shimmerBlock} rounded mb-5`} />
-          <div className={`h-[48px] w-full ${shimmerBlock} rounded-full`} />
-        </div>
+        <GymFormBodySkeleton />
       </div>
+    </div>
+  );
+}
+
+// Partial skeleton — the form card only. Use this inside a page whose
+// own header/back link is already rendered (e.g. GymJoinPage's content
+// branch), so the full-page GymFormSkeleton isn't nested and duplicated.
+export function GymFormBodySkeleton() {
+  return (
+    <div className="rounded-[24px] p-5 bg-[rgba(255,255,255,0.03)] border border-[rgba(255,255,255,0.05)]">
+      <div className={`h-[12px] w-16 ${shimmerBlock} rounded mb-2`} />
+      <div className={`h-[48px] w-full ${shimmerBlock} rounded-xl mb-2`} />
+      <div className={`h-[13px] w-56 ${shimmerBlock} rounded mb-5`} />
+      <div className={`h-[48px] w-full ${shimmerBlock} rounded-full`} />
     </div>
   );
 }
